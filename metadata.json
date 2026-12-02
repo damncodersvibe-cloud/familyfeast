@@ -1,0 +1,6 @@
+{
+  "name": "Family Feast",
+  "description": "AI-powered digital family cookbook and collaborative kitchen management platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

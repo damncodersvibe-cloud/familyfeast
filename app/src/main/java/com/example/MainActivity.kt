@@ -1,0 +1,483 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.AiAssistantViewModel
+import com.example.ai.AiRepository
+import com.example.ai.AiShoppingProposalItem
+import com.example.core.RecipeFilterState
+import com.example.core.configureAppCheck
+import com.example.data.auth.attemptAutoSignIn
+import com.example.data.auth.onGoogleSignInClicked
+import com.example.data.auth.signOutUser
+import com.example.data.local.ActiveWorkspaceStore
+import com.example.data.model.FamilyInvitation
+import com.example.data.model.FamilyMember
+import com.example.data.model.FamilyRole
+import com.example.data.model.PendingMediaUpload
+import com.example.data.model.Recipe
+import com.example.data.model.RecipeCollection
+import com.example.data.model.RecipeDraftInput
+import com.example.data.model.RecipeSortOption
+import com.example.data.model.RecipeVersion
+import com.example.data.model.ShoppingItem
+import com.example.data.repository.CookingSessionRepository
+import com.example.data.repository.FamilyWorkspaceRepository
+import com.example.data.repository.RecipeRepository
+import com.example.data.repository.SmartKitchenRepository
+import com.example.ui.FamilyFeastAppShell
+import com.example.ui.RecipeShellActions
+import com.example.ui.WorkspaceShellActions
+import com.example.ui.screens.AuthScreen
+import com.example.ui.theme.FamilyFeastTheme
+import com.example.ui.viewmodel.CookModeViewModel
+import com.example.ui.viewmodel.CookModeViewModelFactory
+import com.example.ui.viewmodel.GuestSessionViewModel
+import com.example.ui.viewmodel.RecipeViewModel
+import com.example.ui.viewmodel.SmartKitchenViewModel
+import com.example.ui.viewmodel.SmartKitchenViewModelFactory
+import com.example.ui.viewmodel.WorkspaceViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+
+const val ROUTE_HOME = "home"
+const val ROUTE_KITCHEN = "kitchen"
+const val ROUTE_AI = "ai_chef"
+const val ROUTE_COLLECTIONS = "collections"
+const val ROUTE_MEMBERS = "members"
+const val ROUTE_SETTINGS = "settings"
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // CRITICAL: Initialize Firebase App Check BEFORE enableEdgeToEdge, setContent, or ViewModels.
+        configureAppCheck(this, intent)
+        enableEdgeToEdge()
+
+        setContent {
+            val appContext = applicationContext
+            val workspaceStore = remember(appContext) { ActiveWorkspaceStore(appContext) }
+            val themeMode by workspaceStore.observeThemeMode()
+                .collectAsStateWithLifecycle(initialValue = "dark")
+
+            FamilyFeastTheme(themeMode = themeMode) {
+                FamilyFeastRoot(workspaceStore = workspaceStore)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val workspaceRepository = remember(context) { FamilyWorkspaceRepository(context.applicationContext) }
+    val recipeRepository = remember(context) { RecipeRepository(context.applicationContext) }
+    val cloudAiRepository = remember(context) { AiRepository(context.applicationContext, isGuestMode = false) }
+    val cloudSmartKitchenRepository = remember(context) { SmartKitchenRepository(context.applicationContext, isGuestMode = false) }
+    val cloudCookingSessionRepository = remember(context, workspaceStore) {
+        CookingSessionRepository(context.applicationContext, isGuestMode = false, localStore = workspaceStore)
+    }
+
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var isGuestMode by rememberSaveable { mutableStateOf(false) }
+    var guestSessionNonce by rememberSaveable { mutableIntStateOf(0) }
+    var isCheckingAutoSignIn by remember { mutableStateOf(currentUser == null) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+            if (firebaseAuth.currentUser != null) {
+                isGuestMode = false
+                isCheckingAutoSignIn = false
+                isSigningIn = false
+                authError = null
+            }
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser == null && !isGuestMode) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    currentUser = Firebase.auth.currentUser
+                    isGuestMode = false
+                    isCheckingAutoSignIn = false
+                },
+                onUnauthenticated = {
+                    isCheckingAutoSignIn = false
+                },
+                scope = scope,
+            )
+        } else {
+            isCheckingAutoSignIn = false
+        }
+    }
+
+    fun launchGoogleSignIn(onErrorCallback: (String) -> Unit) {
+        authError = null
+        isSigningIn = true
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+                isGuestMode = false
+                isSigningIn = false
+            },
+            onAuthError = { message ->
+                isSigningIn = false
+                onErrorCallback(message)
+            },
+            onAuthCancelled = {
+                isSigningIn = false
+            },
+            scope = scope,
+        )
+    }
+
+    val signedInUser = currentUser
+    when {
+        signedInUser != null -> {
+            // Scope all authenticated UI state & ViewModels to uid so user switch or sign-out drops stale listeners
+            key(signedInUser.uid) {
+                val workspaceViewModel: WorkspaceViewModel = viewModel(
+                    key = "ws_${signedInUser.uid}",
+                    factory = WorkspaceViewModel.Factory(
+                        uid = signedInUser.uid,
+                        email = signedInUser.email.orEmpty(),
+                        repository = workspaceRepository,
+                        workspaceStore = workspaceStore,
+                    ),
+                )
+                val recipeViewModel: RecipeViewModel = viewModel(
+                    key = "rec_${signedInUser.uid}",
+                    factory = RecipeViewModel.Factory(
+                        uid = signedInUser.uid,
+                        repository = recipeRepository,
+                    ),
+                )
+                val aiViewModel: AiAssistantViewModel = viewModel(
+                    key = "ai_${signedInUser.uid}",
+                    factory = AiAssistantViewModel.Factory(
+                        uid = signedInUser.uid,
+                        repository = cloudAiRepository,
+                    ),
+                )
+                val smartKitchenViewModel: SmartKitchenViewModel = viewModel(
+                    key = "kitchen_${signedInUser.uid}",
+                    factory = SmartKitchenViewModelFactory(cloudSmartKitchenRepository),
+                )
+                val cookModeViewModel: CookModeViewModel = viewModel(
+                    key = "cook_${signedInUser.uid}",
+                    factory = CookModeViewModelFactory(cloudCookingSessionRepository),
+                )
+                AuthenticatedAppShell(
+                    workspaceViewModel = workspaceViewModel,
+                    recipeViewModel = recipeViewModel,
+                    aiViewModel = aiViewModel,
+                    smartKitchenViewModel = smartKitchenViewModel,
+                    cookModeViewModel = cookModeViewModel,
+                    onSignOut = {
+                        val uidToClear = signedInUser.uid
+                        signOutUser(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            beforeSignOut = {
+                                workspaceStore.clearForUser(uidToClear)
+                            },
+                            onSignOutComplete = {
+                                currentUser = null
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
+        isGuestMode -> {
+            key("guest_local_$guestSessionNonce") {
+                val guestAiRepository = remember(guestSessionNonce) {
+                    AiRepository(context.applicationContext, isGuestMode = true)
+                }
+                val guestSmartKitchenRepository = remember(guestSessionNonce) {
+                    SmartKitchenRepository(context.applicationContext, isGuestMode = true)
+                }
+                val guestCookingSessionRepository = remember(guestSessionNonce, workspaceStore) {
+                    CookingSessionRepository(context.applicationContext, isGuestMode = true, localStore = workspaceStore)
+                }
+                val guestViewModel: GuestSessionViewModel = viewModel(
+                    key = "guest_vm_$guestSessionNonce",
+                    factory = GuestSessionViewModel.Factory(workspaceStore = workspaceStore),
+                )
+                val guestAiViewModel: AiAssistantViewModel = viewModel(
+                    key = "guest_ai_$guestSessionNonce",
+                    factory = AiAssistantViewModel.Factory(
+                        uid = GuestSessionViewModel.GUEST_USER_ID,
+                        repository = guestAiRepository,
+                    ),
+                )
+                val guestKitchenViewModel: SmartKitchenViewModel = viewModel(
+                    key = "guest_kitchen_$guestSessionNonce",
+                    factory = SmartKitchenViewModelFactory(guestSmartKitchenRepository),
+                )
+                val guestCookModeViewModel: CookModeViewModel = viewModel(
+                    key = "guest_cook_$guestSessionNonce",
+                    factory = CookModeViewModelFactory(guestCookingSessionRepository),
+                )
+                GuestAppShell(
+                    guestViewModel = guestViewModel,
+                    aiViewModel = guestAiViewModel,
+                    smartKitchenViewModel = guestKitchenViewModel,
+                    cookModeViewModel = guestCookModeViewModel,
+                    isSigningIn = isSigningIn,
+                    onSignInWithGoogle = {
+                        launchGoogleSignIn(onErrorCallback = { msg -> guestViewModel.setAuthError(msg) })
+                    },
+                    onExitGuestMode = {
+                        isGuestMode = false
+                        guestSessionNonce++
+                    },
+                )
+            }
+        }
+
+        else -> {
+            AuthScreen(
+                isCheckingAutoSignIn = isCheckingAutoSignIn,
+                isSigningIn = isSigningIn,
+                errorMessage = authError,
+                onDismissError = { authError = null },
+                onSignInWithGoogleClick = {
+                    launchGoogleSignIn(onErrorCallback = { msg -> authError = msg })
+                },
+                onContinueAsGuestClick = {
+                    authError = null
+                    isGuestMode = true
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedAppShell(
+    workspaceViewModel: WorkspaceViewModel,
+    recipeViewModel: RecipeViewModel,
+    aiViewModel: AiAssistantViewModel,
+    smartKitchenViewModel: SmartKitchenViewModel,
+    cookModeViewModel: CookModeViewModel,
+    onSignOut: () -> Unit,
+) {
+    val uiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
+    val recipeUiState by recipeViewModel.uiState.collectAsStateWithLifecycle()
+
+    // Sync active family workspace + role to RecipeViewModel (clears stale workspace data instantly)
+    LaunchedEffect(uiState.activeFamily?.id, uiState.currentUserRole, uiState.activeFamily) {
+        recipeViewModel.bindWorkspace(uiState.activeFamily, uiState.currentUserRole)
+    }
+
+    val workspaceActions = remember(workspaceViewModel) {
+        object : WorkspaceShellActions {
+            override fun switchWorkspace(familyId: String) = workspaceViewModel.switchWorkspace(familyId)
+            override fun createFamily(name: String, description: String, avatarEmoji: String, accentColor: String, onSuccess: () -> Unit) =
+                workspaceViewModel.createFamily(name, description, avatarEmoji, accentColor, onSuccess)
+            override fun editActiveFamily(name: String, description: String, avatarEmoji: String, accentColor: String, onSuccess: () -> Unit) =
+                workspaceViewModel.editActiveFamily(name, description, avatarEmoji, accentColor, onSuccess)
+            override fun createInvitation(inviteeEmail: String, role: FamilyRole, onCreated: (FamilyInvitation) -> Unit) =
+                workspaceViewModel.createInvitation(inviteeEmail, role, onCreated)
+            override fun revokeInvitation(invitation: FamilyInvitation) = workspaceViewModel.revokeInvitation(invitation)
+            override fun lookupInvitationCode(code: String) = workspaceViewModel.lookupInvitationCode(code)
+            override fun clearLookedUpInvitation() = workspaceViewModel.clearLookedUpInvitation()
+            override fun acceptInvitation(invitation: FamilyInvitation, onJoined: () -> Unit) =
+                workspaceViewModel.acceptInvitation(invitation, onJoined)
+            override fun rejectInvitation(invitation: FamilyInvitation) = workspaceViewModel.rejectInvitation(invitation)
+            override fun changeMemberRole(member: FamilyMember, newRole: FamilyRole) =
+                workspaceViewModel.changeMemberRole(member, newRole)
+            override fun removeMember(member: FamilyMember) = workspaceViewModel.removeMember(member)
+            override fun leaveActiveWorkspace() = workspaceViewModel.leaveActiveWorkspace()
+            override fun transferOwnership(newOwner: FamilyMember) = workspaceViewModel.transferOwnership(newOwner)
+            override fun deleteSoleOwnerWorkspace() = workspaceViewModel.deleteSoleOwnerWorkspace()
+            override fun savePreferences(displayName: String, unitSystem: String, themeMode: String) =
+                workspaceViewModel.savePreferences(displayName, unitSystem, themeMode)
+            override fun clearMessages() = workspaceViewModel.clearMessages()
+        }
+    }
+
+    val recipeActions = remember(recipeViewModel) {
+        object : RecipeShellActions {
+            override fun selectRecipe(recipeId: String?) = recipeViewModel.selectRecipe(recipeId)
+            override fun updateFilter(transform: (RecipeFilterState) -> RecipeFilterState) =
+                recipeViewModel.updateFilter(transform)
+            override fun resetFilters() = recipeViewModel.resetFilters()
+            override fun setSortOption(option: RecipeSortOption) = recipeViewModel.setSortOption(option)
+            override fun toggleViewMode() = recipeViewModel.toggleViewMode()
+            override fun loadMoreRecipes() = recipeViewModel.loadMoreRecipes()
+            override fun saveRecipe(
+                existingRecipe: Recipe?,
+                input: RecipeDraftInput,
+                pendingMedia: List<PendingMediaUpload>,
+                removedMediaIds: List<String>,
+                onSaved: (String) -> Unit,
+            ) = recipeViewModel.saveRecipe(existingRecipe, input, pendingMedia, removedMediaIds, onSaved)
+            override fun deleteRecipe(recipe: Recipe) = recipeViewModel.deleteRecipe(recipe)
+            override fun restoreVersion(recipe: Recipe, version: RecipeVersion) =
+                recipeViewModel.restoreVersion(recipe, version)
+            override fun toggleFavorite(recipe: Recipe) = recipeViewModel.toggleFavorite(recipe)
+            override fun createCollection(name: String, description: String, emoji: String, accentColor: String) =
+                recipeViewModel.createCollection(name, description, emoji, accentColor)
+            override fun updateCollection(collection: RecipeCollection, name: String, description: String, emoji: String, accentColor: String) =
+                recipeViewModel.updateCollection(collection, name, description, emoji, accentColor)
+            override fun deleteCollection(collection: RecipeCollection) = recipeViewModel.deleteCollection(collection)
+            override fun toggleRecipeInCollection(collection: RecipeCollection, recipeId: String) =
+                recipeViewModel.toggleRecipeInCollection(collection, recipeId)
+            override fun reorderCollectionRecipe(collection: RecipeCollection, fromIndex: Int, toIndex: Int) =
+                recipeViewModel.reorderCollectionRecipe(collection, fromIndex, toIndex)
+            override fun addIngredientsToShoppingList(recipe: Recipe, targetServings: Double, onAdded: () -> Unit) =
+                recipeViewModel.addIngredientsToShoppingList(recipe, targetServings, onAdded)
+            override fun addProposedShoppingItems(items: List<AiShoppingProposalItem>, onAdded: () -> Unit) =
+                recipeViewModel.addProposedShoppingItems(items, onAdded)
+            override fun toggleShoppingItem(item: ShoppingItem) = recipeViewModel.toggleShoppingItem(item)
+            override fun deleteShoppingItem(item: ShoppingItem) = recipeViewModel.deleteShoppingItem(item)
+            override fun clearCheckedShoppingItems() = recipeViewModel.clearCheckedShoppingItems()
+            override fun logRecipeShared(recipe: Recipe) = recipeViewModel.logRecipeShared(recipe)
+            override fun clearMessages() = recipeViewModel.clearMessages()
+        }
+    }
+
+    FamilyFeastAppShell(
+        uiState = uiState,
+        recipeUiState = recipeUiState,
+        aiViewModel = aiViewModel,
+        smartKitchenViewModel = smartKitchenViewModel,
+        cookModeViewModel = cookModeViewModel,
+        workspaceActions = workspaceActions,
+        recipeActions = recipeActions,
+        isGuestMode = false,
+        isSigningIn = false,
+        onSignInWithGoogle = null,
+        onSignOut = onSignOut,
+    )
+}
+
+@Composable
+private fun GuestAppShell(
+    guestViewModel: GuestSessionViewModel,
+    aiViewModel: AiAssistantViewModel,
+    smartKitchenViewModel: SmartKitchenViewModel,
+    cookModeViewModel: CookModeViewModel,
+    isSigningIn: Boolean,
+    onSignInWithGoogle: () -> Unit,
+    onExitGuestMode: () -> Unit,
+) {
+    val uiState by guestViewModel.workspaceUiState.collectAsStateWithLifecycle()
+    val recipeUiState by guestViewModel.recipeUiState.collectAsStateWithLifecycle()
+
+    val workspaceActions = remember(guestViewModel) {
+        object : WorkspaceShellActions {
+            override fun switchWorkspace(familyId: String) = guestViewModel.switchWorkspace(familyId)
+            override fun createFamily(name: String, description: String, avatarEmoji: String, accentColor: String, onSuccess: () -> Unit) =
+                guestViewModel.createFamily(name, description, avatarEmoji, accentColor, onSuccess)
+            override fun editActiveFamily(name: String, description: String, avatarEmoji: String, accentColor: String, onSuccess: () -> Unit) =
+                guestViewModel.editActiveFamily(name, description, avatarEmoji, accentColor, onSuccess)
+            override fun createInvitation(inviteeEmail: String, role: FamilyRole, onCreated: (FamilyInvitation) -> Unit) =
+                guestViewModel.showCloudOnlyNotice()
+            override fun revokeInvitation(invitation: FamilyInvitation) = guestViewModel.showCloudOnlyNotice()
+            override fun lookupInvitationCode(code: String) = guestViewModel.showCloudOnlyNotice()
+            override fun clearLookedUpInvitation() = guestViewModel.clearLookedUpInvitation()
+            override fun acceptInvitation(invitation: FamilyInvitation, onJoined: () -> Unit) =
+                guestViewModel.showCloudOnlyNotice()
+            override fun rejectInvitation(invitation: FamilyInvitation) = guestViewModel.showCloudOnlyNotice()
+            override fun changeMemberRole(member: FamilyMember, newRole: FamilyRole) =
+                guestViewModel.showCloudOnlyNotice()
+            override fun removeMember(member: FamilyMember) = guestViewModel.showCloudOnlyNotice()
+            override fun leaveActiveWorkspace() = guestViewModel.showCloudOnlyNotice()
+            override fun transferOwnership(newOwner: FamilyMember) = guestViewModel.showCloudOnlyNotice()
+            override fun deleteSoleOwnerWorkspace() = guestViewModel.deleteSoleOwnerWorkspace()
+            override fun savePreferences(displayName: String, unitSystem: String, themeMode: String) =
+                guestViewModel.savePreferences(displayName, unitSystem, themeMode)
+            override fun clearMessages() = guestViewModel.clearMessages()
+        }
+    }
+
+    val recipeActions = remember(guestViewModel) {
+        object : RecipeShellActions {
+            override fun selectRecipe(recipeId: String?) = guestViewModel.selectRecipe(recipeId)
+            override fun updateFilter(transform: (RecipeFilterState) -> RecipeFilterState) =
+                guestViewModel.updateFilter(transform)
+            override fun resetFilters() = guestViewModel.resetFilters()
+            override fun setSortOption(option: RecipeSortOption) = guestViewModel.setSortOption(option)
+            override fun toggleViewMode() = guestViewModel.toggleViewMode()
+            override fun loadMoreRecipes() = guestViewModel.loadMoreRecipes()
+            override fun saveRecipe(
+                existingRecipe: Recipe?,
+                input: RecipeDraftInput,
+                pendingMedia: List<PendingMediaUpload>,
+                removedMediaIds: List<String>,
+                onSaved: (String) -> Unit,
+            ) = guestViewModel.saveRecipe(existingRecipe, input, pendingMedia, removedMediaIds, onSaved)
+            override fun deleteRecipe(recipe: Recipe) = guestViewModel.deleteRecipe(recipe)
+            override fun restoreVersion(recipe: Recipe, version: RecipeVersion) =
+                guestViewModel.restoreVersion(recipe, version)
+            override fun toggleFavorite(recipe: Recipe) = guestViewModel.toggleFavorite(recipe)
+            override fun createCollection(name: String, description: String, emoji: String, accentColor: String) =
+                guestViewModel.createCollection(name, description, emoji, accentColor)
+            override fun updateCollection(collection: RecipeCollection, name: String, description: String, emoji: String, accentColor: String) =
+                guestViewModel.updateCollection(collection, name, description, emoji, accentColor)
+            override fun deleteCollection(collection: RecipeCollection) = guestViewModel.deleteCollection(collection)
+            override fun toggleRecipeInCollection(collection: RecipeCollection, recipeId: String) =
+                guestViewModel.toggleRecipeInCollection(collection, recipeId)
+            override fun reorderCollectionRecipe(collection: RecipeCollection, fromIndex: Int, toIndex: Int) =
+                guestViewModel.reorderCollectionRecipe(collection, fromIndex, toIndex)
+            override fun addIngredientsToShoppingList(recipe: Recipe, targetServings: Double, onAdded: () -> Unit) =
+                guestViewModel.addIngredientsToShoppingList(recipe, targetServings, onAdded)
+            override fun addProposedShoppingItems(items: List<AiShoppingProposalItem>, onAdded: () -> Unit) =
+                guestViewModel.addProposedShoppingItems(items, onAdded)
+            override fun toggleShoppingItem(item: ShoppingItem) = guestViewModel.toggleShoppingItem(item)
+            override fun deleteShoppingItem(item: ShoppingItem) = guestViewModel.deleteShoppingItem(item)
+            override fun clearCheckedShoppingItems() = guestViewModel.clearCheckedShoppingItems()
+            override fun logRecipeShared(recipe: Recipe) = guestViewModel.logRecipeShared(recipe)
+            override fun clearMessages() = guestViewModel.clearMessages()
+        }
+    }
+
+    FamilyFeastAppShell(
+        uiState = uiState,
+        recipeUiState = recipeUiState,
+        aiViewModel = aiViewModel,
+        smartKitchenViewModel = smartKitchenViewModel,
+        cookModeViewModel = cookModeViewModel,
+        workspaceActions = workspaceActions,
+        recipeActions = recipeActions,
+        isGuestMode = true,
+        isSigningIn = isSigningIn,
+        onSignInWithGoogle = onSignInWithGoogle,
+        onSignOut = onExitGuestMode,
+    )
+}

@@ -1,0 +1,762 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and persisted preferences including active family workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "Display name shown in family workspaces" },
+        "avatarUrl": { "type": "string", "description": "Optional profile avatar URL" },
+        "activeFamilyId": { "type": "string", "description": "Currently selected active family workspace ID" },
+        "unitSystem": { "type": "string", "enum": ["metric", "imperial"] },
+        "themeMode": { "type": "string", "enum": ["dark", "light", "system"] },
+        "dietaryTags": { "type": "array", "description": "Bounded list of dietary tags (max 15)" },
+        "allergens": { "type": "array", "description": "Bounded list of allergen markers (max 15)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "unitSystem", "themeMode", "dietaryTags", "allergens", "createdAt", "updatedAt"]
+    },
+    "FamilyWorkspace": {
+      "title": "FamilyWorkspace",
+      "description": "Private collaborative family workspace supporting multi-family membership.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "avatarEmoji": { "type": "string" },
+        "accentColor": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "avatarEmoji", "accentColor", "ownerId", "memberUids", "memberCount", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Role-bearing membership record scoped to a family workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "editor", "viewer"] },
+        "inviteId": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "familyId", "ownerId", "displayName", "email", "role", "joinedAt", "updatedAt"]
+    },
+    "FamilyInvitation": {
+      "title": "FamilyInvitation",
+      "description": "Single-use, expiring, SHA-256 hashed invitation to join a family workspace.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "invitedByUid": { "type": "string" },
+        "invitedByName": { "type": "string" },
+        "inviteeEmail": { "type": "string" },
+        "role": { "type": "string", "enum": ["editor", "viewer"] },
+        "tokenHash": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "revoked"] },
+        "acceptedByUid": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "familyName", "ownerId", "invitedByUid", "invitedByName", "inviteeEmail", "role", "tokenHash", "inviteCode", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only audit and family activity log entry.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actionType": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "actorUid", "actorName", "actionType", "summary", "createdAt"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Complete family-scoped recipe with structured ingredients, steps, tags, dietary labels, story, and draft/published status.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "title": { "type": "string" },
+        "shortDescription": { "type": "string" },
+        "cuisine": { "type": "string" },
+        "mealCategory": { "type": "string" },
+        "prepMinutes": { "type": "integer" },
+        "cookMinutes": { "type": "integer" },
+        "totalMinutes": { "type": "integer" },
+        "servings": { "type": "number" },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard"] },
+        "ingredients": { "type": "array" },
+        "steps": { "type": "array" },
+        "tags": { "type": "array" },
+        "dietaryLabels": { "type": "array" },
+        "contributorUid": { "type": "string" },
+        "contributorName": { "type": "string" },
+        "familyStory": { "type": "string" },
+        "sourceInfo": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "coverMediaId": { "type": "string" },
+        "coverImageData": { "type": "string" },
+        "currentVersion": { "type": "integer" },
+        "favoriteCount": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "title", "shortDescription", "cuisine", "mealCategory", "prepMinutes", "cookMinutes", "totalMinutes", "servings", "difficulty", "ingredients", "steps", "tags", "dietaryLabels", "contributorUid", "contributorName", "familyStory", "sourceInfo", "status", "coverMediaId", "coverImageData", "currentVersion", "favoriteCount", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "RecipeMedia": {
+      "title": "RecipeMedia",
+      "description": "Private, EXIF-stripped compressed recipe photograph scoped to a family recipe.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "uploadedByUid": { "type": "string" },
+        "mediaRole": { "type": "string", "enum": ["main", "additional", "step"] },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "sizeBytes": { "type": "integer" },
+        "dataUri": { "type": "string" },
+        "caption": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "recipeId", "uploadedByUid", "mediaRole", "mimeType", "sizeBytes", "dataUri", "caption", "sortOrder", "createdAt"]
+    },
+    "RecipeVersion": {
+      "title": "RecipeVersion",
+      "description": "Immutable snapshot history entry tracking changes to ingredients, quantities, instructions, photos, and description.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "versionNumber": { "type": "integer" },
+        "editedByUid": { "type": "string" },
+        "editorName": { "type": "string" },
+        "changeSummary": { "type": "string" },
+        "changedSections": { "type": "array" },
+        "snapshotTitle": { "type": "string" },
+        "snapshotDescription": { "type": "string" },
+        "snapshotServings": { "type": "number" },
+        "snapshotPrepMinutes": { "type": "integer" },
+        "snapshotCookMinutes": { "type": "integer" },
+        "snapshotDifficulty": { "type": "string" },
+        "snapshotCuisine": { "type": "string" },
+        "snapshotMealCategory": { "type": "string" },
+        "snapshotFamilyStory": { "type": "string" },
+        "snapshotSourceInfo": { "type": "string" },
+        "snapshotCoverImageData": { "type": "string" },
+        "snapshotIngredients": { "type": "array" },
+        "snapshotSteps": { "type": "array" },
+        "snapshotTags": { "type": "array" },
+        "snapshotDietaryLabels": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "recipeId", "versionNumber", "editedByUid", "editorName", "changeSummary", "changedSections", "snapshotTitle", "snapshotDescription", "snapshotServings", "snapshotPrepMinutes", "snapshotCookMinutes", "snapshotDifficulty", "snapshotCuisine", "snapshotMealCategory", "snapshotFamilyStory", "snapshotSourceInfo", "snapshotCoverImageData", "snapshotIngredients", "snapshotSteps", "snapshotTags", "snapshotDietaryLabels", "createdAt"]
+    },
+    "RecipeFavorite": {
+      "title": "RecipeFavorite",
+      "description": "Per-user favorite bookmark within a family workspace.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "recipeId", "userId", "createdAt"]
+    },
+    "RecipeCollection": {
+      "title": "RecipeCollection",
+      "description": "Named family cookbook collection with ordered recipe IDs.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "emoji": { "type": "string" },
+        "accentColor": { "type": "string" },
+        "recipeIds": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "name", "description", "emoji", "accentColor", "recipeIds", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "Family-scoped shopping list item added from recipes or manually.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string" },
+        "prepNote": { "type": "string" },
+        "sourceRecipeId": { "type": "string" },
+        "sourceRecipeTitle": { "type": "string" },
+        "checked": { "type": "boolean" },
+        "addedByUid": { "type": "string" },
+        "checkedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "name", "unit", "prepNote", "sourceRecipeId", "sourceRecipeTitle", "checked", "addedByUid", "checkedByUid", "createdAt", "updatedAt"]
+    },
+    "PantryItem": {
+      "title": "PantryItem",
+      "description": "Authorized family pantry inventory record with expiry, storage location, threshold, cost, and non-negative guards.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string" },
+        "category": { "type": "string" },
+        "purchaseDateEpochMs": { "type": "integer" },
+        "expiryDateEpochMs": { "type": "integer" },
+        "storageLocation": { "type": "string" },
+        "estimatedCost": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "minStockThreshold": { "type": "number" },
+        "notes": { "type": "string" },
+        "adminNegativeOverride": { "type": "boolean" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "name", "unit", "category", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "User- and family-scoped AI Kitchen Agent conversation thread with rolling summary.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "contextSummary": { "type": "string" },
+        "activeDraftId": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "provider": { "type": "string" },
+        "modelName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "title", "contextSummary", "activeDraftId", "messageCount", "provider", "modelName", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Structured AI conversation message with extraction metadata and tool trace.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant", "tool", "system"] },
+        "content": { "type": "string" },
+        "inputModality": { "type": "string", "enum": ["text", "voice", "image", "multimodal"] },
+        "toolNames": { "type": "array" },
+        "uncertainNotes": { "type": "array" },
+        "promptTokens": { "type": "integer" },
+        "completionTokens": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "conversationId", "userId", "role", "content", "inputModality", "toolNames", "uncertainNotes", "promptTokens", "completionTokens", "createdAt"]
+    },
+    "AiDraftRecipe": {
+      "title": "AiDraftRecipe",
+      "description": "Editable AI recipe draft with field-level provenance and manual-edit locks.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "linkedRecipeId": { "type": "string" },
+        "status": { "type": "string", "enum": ["collecting", "ready_for_review", "saved_draft", "published", "discarded"] },
+        "title": { "type": "string" },
+        "draftJson": { "type": "string" },
+        "manuallyEditedFields": { "type": "array" },
+        "uncertainFields": { "type": "array" },
+        "missingFields": { "type": "array" },
+        "extractedRawText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "conversationId", "linkedRecipeId", "status", "title", "draftJson", "manuallyEditedFields", "uncertainFields", "missingFields", "extractedRawText", "createdAt", "updatedAt"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Append-only AI model token, latency, and estimated cost telemetry.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "provider": { "type": "string" },
+        "modelName": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["chat", "vision_ocr", "voice_extract", "tool_call", "summarize"] },
+        "promptTokens": { "type": "integer" },
+        "completionTokens": { "type": "integer" },
+        "totalTokens": { "type": "integer" },
+        "estimatedCostUsd": { "type": "number" },
+        "latencyMs": { "type": "integer" },
+        "success": { "type": "boolean" },
+        "errorCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "conversationId", "provider", "modelName", "requestType", "promptTokens", "completionTokens", "totalTokens", "estimatedCostUsd", "latencyMs", "success", "errorCode", "createdAt"]
+    },
+    "AiActionLog": {
+      "title": "AiActionLog",
+      "description": "Append-only audit log of AI tool calls and user approval/rejection decisions.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "toolName": { "type": "string" },
+        "actionStatus": { "type": "string", "enum": ["executed", "proposed", "approved", "rejected", "denied", "failed"] },
+        "actorRole": { "type": "string", "enum": ["owner", "editor", "viewer"] },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "conversationId", "recipeId", "toolName", "actionStatus", "actorRole", "summary", "createdAt"]
+    },
+    "MealPlan": {
+      "title": "MealPlan",
+      "description": "Named family meal plan container with optional budget and currency.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "title": { "type": "string" },
+        "startDateIso": { "type": "string" },
+        "endDateIso": { "type": "string" },
+        "notes": { "type": "string" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "budgetLimit": { "type": "number" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "title", "startDateIso", "endDateIso", "notes", "currency", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "MealPlanItem": {
+      "title": "MealPlanItem",
+      "description": "Scheduled family meal entry for a specific date and meal category.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "planId": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "mealCategory": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "recipeId": { "type": "string" },
+        "recipeTitle": { "type": "string" },
+        "customTitle": { "type": "string" },
+        "servings": { "type": "number" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["planned", "cooked", "skipped"] },
+        "sourceType": { "type": "string", "enum": ["manual", "saved_recipe", "ai_approved"] },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "planId", "dateIso", "mealCategory", "sortOrder", "recipeId", "recipeTitle", "customTitle", "servings", "notes", "status", "sourceType", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PantryTransaction": {
+      "title": "PantryTransaction",
+      "description": "Immutable append-only pantry inventory movement ledger.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "pantryItemId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "transactionType": { "type": "string", "enum": ["purchase", "consumption", "adjustment", "spoilage", "admin_correction"] },
+        "deltaQuantity": { "type": "number" },
+        "previousQuantity": { "type": "number" },
+        "resultingQuantity": { "type": "number" },
+        "unit": { "type": "string" },
+        "estimatedCost": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "reason": { "type": "string" },
+        "isAdminCorrection": { "type": "boolean" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "pantryItemId", "itemName", "transactionType", "deltaQuantity", "unit", "currency", "reason", "isAdminCorrection", "actorUid", "actorName", "createdAt"]
+    },
+    "ShoppingList": {
+      "title": "ShoppingList",
+      "description": "Shared family shopping list with source tracking, budget, and currency.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "title": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["manual", "meal_plan", "recipe", "ai_proposal"] },
+        "linkedPlanId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "budgetLimit": { "type": "number" },
+        "estimatedTotal": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "title", "sourceType", "linkedPlanId", "status", "currency", "estimatedTotal", "notes", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ShoppingListItem": {
+      "title": "ShoppingListItem",
+      "description": "Unit-safe shopping list item with pantry comparison, recipe provenance, and member assignment.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "listId": { "type": "string" },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string" },
+        "category": { "type": "string" },
+        "optional": { "type": "boolean" },
+        "incompatibleUnitWarning": { "type": "boolean" },
+        "pantryAvailableQty": { "type": "number" },
+        "pantryAvailableUnit": { "type": "string" },
+        "deductedFromPantry": { "type": "boolean" },
+        "sourceRecipeIds": { "type": "array" },
+        "sourceRecipeTitles": { "type": "array" },
+        "estimatedCost": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "assignedToUid": { "type": "string" },
+        "assignedToName": { "type": "string" },
+        "purchased": { "type": "boolean" },
+        "purchasedByUid": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "listId", "name", "normalizedName", "unit", "category", "optional", "incompatibleUnitWarning", "pantryAvailableUnit", "deductedFromPantry", "sourceRecipeIds", "sourceRecipeTitles", "currency", "assignedToUid", "assignedToName", "purchased", "purchasedByUid", "notes", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ShoppingHistoryEntry": {
+      "title": "ShoppingHistoryEntry",
+      "description": "Append-only completed shopping trip audit record.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "listId": { "type": "string" },
+        "listTitle": { "type": "string" },
+        "purchasedItemCount": { "type": "integer" },
+        "totalEstimatedCost": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "listId", "listTitle", "purchasedItemCount", "totalEstimatedCost", "currency", "actorUid", "actorName", "summary", "createdAt"]
+    },
+    "LeftoverItem": {
+      "title": "LeftoverItem",
+      "description": "Recorded cooked leftover with storage method, preparation date, and use-by reminder.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "dishName": { "type": "string" },
+        "sourceRecipeId": { "type": "string" },
+        "quantityText": { "type": "string" },
+        "servingsRemaining": { "type": "number" },
+        "preparedDateEpochMs": { "type": "integer" },
+        "storageMethod": { "type": "string", "enum": ["Refrigerator", "Freezer", "Countertop", "Other"] },
+        "useByDateEpochMs": { "type": "integer" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "consumed", "discarded"] },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "dishName", "sourceRecipeId", "quantityText", "servingsRemaining", "preparedDateEpochMs", "storageMethod", "notes", "status", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "KitchenNotification": {
+      "title": "KitchenNotification",
+      "description": "Idempotent expiry, low-stock, shopping, or meal plan alert for a family workspace.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["expiring_soon", "expiring_today", "expired", "low_stock", "shopping_update", "meal_plan"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "relatedEntityId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "category", "title", "body", "relatedEntityId", "idempotencyKey", "read", "createdAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "Per-member configurable kitchen alert timing and category toggles.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "expiryLeadDays": { "type": "integer" },
+        "notifyExpiringSoon": { "type": "boolean" },
+        "notifyExpired": { "type": "boolean" },
+        "notifyLowStock": { "type": "boolean" },
+        "notifyShoppingUpdates": { "type": "boolean" },
+        "notifyMealPlanReminders": { "type": "boolean" },
+        "quietHoursStart": { "type": "string" },
+        "quietHoursEnd": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "expiryLeadDays", "notifyExpiringSoon", "notifyExpired", "notifyLowStock", "notifyShoppingUpdates", "notifyMealPlanReminders", "quietHoursStart", "quietHoursEnd", "updatedAt"]
+    },
+    "AutomationEvent": {
+      "title": "AutomationEvent",
+      "description": "Immutable idempotent domain automation event ready for server-side scheduled/cron execution.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["meal_plan_finalized", "shopping_list_generated", "pantry_quantity_updated", "ingredient_approaching_expiry", "ingredient_below_threshold", "leftover_recorded"] },
+        "idempotencyKey": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "summary": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "deliveryStatus": { "type": "string", "enum": ["recorded", "dispatched", "skipped_duplicate", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "eventType", "idempotencyKey", "actorUid", "summary", "payloadJson", "deliveryStatus", "createdAt"]
+    },
+    "CookingSession": {
+      "title": "CookingSession",
+      "description": "Persisted interactive cooking session with progress, serving overrides, monotonic revision for anti-stale-device protection, and history summary.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "recipeTitle": { "type": "string" },
+        "recipeVersion": { "type": "integer" },
+        "userId": { "type": "string" },
+        "chefName": { "type": "string" },
+        "status": { "type": "string", "enum": ["preparing", "cooking", "paused", "completed", "abandoned"] },
+        "currentStepIndex": { "type": "integer" },
+        "completedStepIndices": { "type": "array" },
+        "skippedStepIndices": { "type": "array" },
+        "totalSteps": { "type": "integer" },
+        "baseServings": { "type": "number" },
+        "adjustedServings": { "type": "number" },
+        "startedAtEpochMs": { "type": "integer" },
+        "pausedAtEpochMs": { "type": "integer" },
+        "accumulatedPauseMs": { "type": "integer" },
+        "completedAtEpochMs": { "type": "integer" },
+        "preparedIngredientIds": { "type": "array" },
+        "unavailableIngredientIds": { "type": "array" },
+        "ingredientOverridesJson": { "type": "string" },
+        "notesSummary": { "type": "string" },
+        "revision": { "type": "integer" },
+        "deviceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "familyId", "recipeId", "recipeTitle", "recipeVersion", "userId", "chefName",
+        "status", "currentStepIndex", "completedStepIndices", "skippedStepIndices", "totalSteps",
+        "baseServings", "adjustedServings", "startedAtEpochMs", "accumulatedPauseMs",
+        "preparedIngredientIds", "unavailableIngredientIds", "ingredientOverridesJson",
+        "notesSummary", "revision", "deviceId", "createdAt", "updatedAt"
+      ]
+    },
+    "CookingTimer": {
+      "title": "CookingTimer",
+      "description": "Timestamp-accurate cooking timer resilient to app backgrounding and tab suspension.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "stepNumber": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "remainingSecondsAtPause": { "type": "integer" },
+        "startedAtEpochMs": { "type": "integer" },
+        "targetEndEpochMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["running", "paused", "completed", "cancelled"] },
+        "soundEnabled": { "type": "boolean" },
+        "notifiedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "familyId", "sessionId", "userId", "label", "durationSeconds",
+        "remainingSecondsAtPause", "status", "soundEnabled", "createdAt", "updatedAt"
+      ]
+    },
+    "CookingSessionNote": {
+      "title": "CookingSessionNote",
+      "description": "Append-only step observation or post-cooking reflection attached to a cooking session.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "recipeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "stepNumber": { "type": "integer" },
+        "noteText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "sessionId", "recipeId", "userId", "authorName", "noteText", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile and preferences."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyWorkspace" },
+      "description": "Multi-family workspace documents queried via memberUids."
+    },
+    "/families/{familyId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Authoritative RBAC membership records for each family."
+    },
+    "/families/{familyId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable append-only family workspace audit logs."
+    },
+    "/families/{familyId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "Workspace-scoped family recipes (draft & published)."
+    },
+    "/families/{familyId}/recipes/{recipeId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/RecipeMedia" },
+      "description": "Private EXIF-stripped photographs attached to a family recipe."
+    },
+    "/families/{familyId}/recipes/{recipeId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/RecipeVersion" },
+      "description": "Immutable version history snapshots for a family recipe."
+    },
+    "/families/{familyId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/RecipeFavorite" },
+      "description": "Per-user recipe favorites inside a family workspace."
+    },
+    "/families/{familyId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/RecipeCollection" },
+      "description": "Family recipe collections with ordered recipe IDs."
+    },
+    "/families/{familyId}/shoppingItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "Family-scoped shopping list items populated from recipes."
+    },
+    "/families/{familyId}/pantryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/PantryItem" },
+      "description": "Family-scoped pantry inventory readable by authorized AI tools."
+    },
+    "/families/{familyId}/aiConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "Private user+family scoped AI Kitchen Agent conversations."
+    },
+    "/families/{familyId}/aiConversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Structured messages belonging to an AI conversation."
+    },
+    "/families/{familyId}/aiDraftRecipes/{draftId}": {
+      "schema": { "$ref": "#/entities/AiDraftRecipe" },
+      "description": "Editable AI recipe drafts with field provenance and manual edit locks."
+    },
+    "/families/{familyId}/aiUsageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiUsageLog" },
+      "description": "Append-only AI token, latency, and cost tracking logs."
+    },
+    "/families/{familyId}/aiActionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiActionLog" },
+      "description": "Append-only AI tool execution and approval/rejection audit logs."
+    },
+    "/families/{familyId}/mealPlans/{planId}": {
+      "schema": { "$ref": "#/entities/MealPlan" },
+      "description": "Family-scoped meal plan containers."
+    },
+    "/families/{familyId}/mealPlanItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MealPlanItem" },
+      "description": "Scheduled family meals by date and meal slot category."
+    },
+    "/families/{familyId}/pantryTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/PantryTransaction" },
+      "description": "Append-only pantry inventory movement ledger."
+    },
+    "/families/{familyId}/shoppingLists/{listId}": {
+      "schema": { "$ref": "#/entities/ShoppingList" },
+      "description": "Multiple shared family shopping lists with budgets and currencies."
+    },
+    "/families/{familyId}/shoppingLists/{listId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingListItem" },
+      "description": "Unit-safe shopping items with pantry comparisons and member assignments."
+    },
+    "/families/{familyId}/shoppingHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/ShoppingHistoryEntry" },
+      "description": "Append-only completed shopping history."
+    },
+    "/families/{familyId}/leftoverItems/{leftoverId}": {
+      "schema": { "$ref": "#/entities/LeftoverItem" },
+      "description": "Family leftover items with storage method and use-by reminders."
+    },
+    "/families/{familyId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/KitchenNotification" },
+      "description": "Idempotent expiry, low-stock, and kitchen alert entries."
+    },
+    "/families/{familyId}/notificationPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/NotificationPreference" },
+      "description": "Per-member alert timing and notification preferences."
+    },
+    "/families/{familyId}/automationEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AutomationEvent" },
+      "description": "Immutable idempotent automation event log for server-side jobs."
+    },
+    "/families/{familyId}/cookingSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CookingSession" },
+      "description": "Persisted interactive cooking session with progress and cooking history."
+    },
+    "/families/{familyId}/cookingSessions/{sessionId}/timers/{timerId}": {
+      "schema": { "$ref": "#/entities/CookingTimer" },
+      "description": "Timestamp-accurate cooking timers belonging to a cooking session."
+    },
+    "/families/{familyId}/cookingSessions/{sessionId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CookingSessionNote" },
+      "description": "Step observations and post-cook reflections for a cooking session."
+    },
+    "/invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/FamilyInvitation" },
+      "description": "Single-use expiring family invitations keyed by hashed token prefix."
+    }
+  }
+}

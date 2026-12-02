@@ -1,0 +1,1561 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // 0. Global Default-Deny Safety Net
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Hardened Global Helper Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCreateTimestamps(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUpdateTimestamp(data) {
+      return data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasVerifiedEmail(email) {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() == email.lower();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.email is string && data.email.size() <= 254 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             (!('activeFamilyId' in data) || data.activeFamilyId == null || (data.activeFamilyId is string && data.activeFamilyId.size() <= 128 && (data.activeFamilyId == '' || isValidId(data.activeFamilyId)))) &&
+             data.unitSystem is string && data.unitSystem in ['metric', 'imperial'] &&
+             data.themeMode is string && data.themeMode in ['dark', 'light', 'system'] &&
+             data.dietaryTags is list && data.dietaryTags.size() <= 15 &&
+             (data.dietaryTags.size() == 0 || data.dietaryTags[0] is string) &&
+             data.allergens is list && data.allergens.size() <= 15 &&
+             (data.allergens.size() == 0 || data.allergens[0] is string);
+    }
+
+    function isValidFamily(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 240 &&
+             data.avatarEmoji is string && data.avatarEmoji.size() >= 1 && data.avatarEmoji.size() <= 16 &&
+             data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16 &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.ownerId in data.memberUids &&
+             data.memberCount is int && data.memberCount == data.memberUids.size();
+    }
+
+    function isValidFamilyMember(data, familyId, memberUid) {
+      return data.userId is string && data.userId == memberUid &&
+             data.familyId is string && data.familyId == familyId &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 254 &&
+             (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             (!('inviteId' in data) || data.inviteId == null || (data.inviteId is string && data.inviteId.size() <= 128 && (data.inviteId == '' || isValidId(data.inviteId)))) &&
+             data.role is string && data.role in ['owner', 'editor', 'viewer'];
+    }
+
+    function isValidInvitation(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.familyName is string && data.familyName.size() >= 2 && data.familyName.size() <= 60 &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.invitedByUid is string && isValidId(data.invitedByUid) &&
+             data.invitedByName is string && data.invitedByName.size() >= 1 && data.invitedByName.size() <= 80 &&
+             data.inviteeEmail is string && data.inviteeEmail.size() <= 254 &&
+             data.role is string && data.role in ['editor', 'viewer'] &&
+             data.tokenHash is string && data.tokenHash.size() == 64 &&
+             data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 24 &&
+             data.status is string && data.status in ['pending', 'accepted', 'rejected', 'revoked'] &&
+             (!('acceptedByUid' in data) || data.acceptedByUid == null || (data.acceptedByUid is string && isValidId(data.acceptedByUid))) &&
+             data.expiresAt is timestamp;
+    }
+
+    function isValidActivityLog(data, familyId) {
+      return data.familyId is string && data.familyId == familyId &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.actorUid is string && isValidId(data.actorUid) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 64 &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Collection: /users/{userId} (Strict PII & Preference Isolation)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'unitSystem', 'themeMode', 'dietaryTags', 'allergens', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'avatarUrl', 'activeFamilyId', 'unitSystem', 'themeMode', 'dietaryTags', 'allergens', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       isValidCreateTimestamps(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUpdateTimestamp(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'avatarUrl', 'activeFamilyId', 'unitSystem', 'themeMode', 'dietaryTags', 'allergens', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Collection: /families/{familyId} (Multi-Family Workspaces)
+    // -------------------------------------------------------------------------
+    match /families/{familyId} {
+      allow get: if isSignedIn() && isValidId(familyId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       incoming().keys().hasAll(['name', 'description', 'avatarEmoji', 'accentColor', 'ownerId', 'memberUids', 'memberCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'avatarEmoji', 'accentColor', 'ownerId', 'memberUids', 'memberCount', 'createdAt', 'updatedAt']) &&
+                       isValidFamily(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberCount == 1 &&
+                       isValidCreateTimestamps(incoming()) &&
+                       existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+
+      allow update: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       isValidFamily(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUpdateTimestamp(incoming()) && (
+                         // Action 1: Owner edits family details (or touches updatedAt after role update)
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().ownerId == existing().ownerId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'avatarEmoji', 'accentColor', 'updatedAt'])
+                         ) ||
+                         // Action 2: Owner removes a non-owner member (atomic with member delete)
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().ownerId == existing().ownerId &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])
+                         ) ||
+                         // Action 3: Owner transfers ownership to an existing member (atomic with member role swap)
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().ownerId != existing().ownerId &&
+                           incoming().ownerId in existing().memberUids &&
+                           incoming().memberUids == existing().memberUids &&
+                           getAfter(/databases/$(database)/documents/families/$(familyId)/members/$(incoming().ownerId)).data.role == 'owner' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'updatedAt'])
+                         ) ||
+                         // Action 4: Invited user joins family (atomic with validated /members/{uid} creation)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           (request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().ownerId == existing().ownerId &&
+                           existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])
+                         ) ||
+                         // Action 5: Non-owner leaves family (atomic with deleting own /members/{uid})
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           existing().ownerId != request.auth.uid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().ownerId == existing().ownerId &&
+                           !existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])
+                         )
+                       );
+
+      // Only the sole remaining owner may delete an empty/single-member family workspace
+      allow delete: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       existing().ownerId == request.auth.uid &&
+                       existing().memberUids.size() == 1;
+
+      // -----------------------------------------------------------------------
+      // 4a. Subcollection: /families/{familyId}/members/{memberUid}
+      // -----------------------------------------------------------------------
+      match /members/{memberUid} {
+        allow get: if isSignedIn() &&
+                      isValidId(familyId) &&
+                      isValidId(memberUid) &&
+                      (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+
+        // Zero get() inside list (Pillar 8): scoped to self or workspace owner
+        allow list: if isSignedIn() &&
+                       (existing().userId == request.auth.uid || existing().ownerId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid &&
+                         incoming().keys().hasAll(['userId', 'familyId', 'ownerId', 'displayName', 'email', 'role', 'joinedAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'familyId', 'ownerId', 'displayName', 'email', 'avatarUrl', 'role', 'inviteId', 'joinedAt', 'updatedAt']) &&
+                         isValidFamilyMember(incoming(), familyId, memberUid) &&
+                         incoming().joinedAt is timestamp && incoming().joinedAt <= request.time &&
+                         isValidUpdateTimestamp(incoming()) && (
+                           // Case 1: Brand-new family creator registers self as owner atomically
+                           (
+                             incoming().role == 'owner' &&
+                             incoming().ownerId == request.auth.uid &&
+                             !exists(/databases/$(database)/documents/families/$(familyId)) &&
+                             getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid
+                           ) ||
+                           // Case 2: Invited user joins atomically with exact owner-issued invite role
+                           (
+                             incoming().role in ['editor', 'viewer'] &&
+                             ('inviteId' in incoming()) &&
+                             incoming().inviteId is string &&
+                             isValidId(incoming().inviteId) &&
+                             exists(/databases/$(database)/documents/families/$(familyId)) &&
+                             incoming().ownerId == get(/databases/$(database)/documents/families/$(familyId)).data.ownerId &&
+                             exists(/databases/$(database)/documents/invitations/$(incoming().inviteId)) &&
+                             get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.familyId == familyId &&
+                             get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.status == 'pending' &&
+                             get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.expiresAt > request.time &&
+                             get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.role == incoming().role &&
+                             (
+                               get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.inviteeEmail == '' ||
+                               hasVerifiedEmail(get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.inviteeEmail)
+                             ) &&
+                             getAfter(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.status == 'accepted' &&
+                             getAfter(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.acceptedByUid == request.auth.uid
+                           )
+                         );
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberUid) &&
+                         isValidFamilyMember(incoming(), familyId, memberUid) &&
+                         incoming().userId == existing().userId &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         isValidUpdateTimestamp(incoming()) && (
+                           // Action 1: Owner updates another member's role between editor & viewer
+                           (
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid &&
+                             memberUid != request.auth.uid &&
+                             incoming().role in ['editor', 'viewer'] &&
+                             incoming().ownerId == existing().ownerId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+                           ) ||
+                           // Action 2: Owner transfers ownership (atomic role & ownerId swap)
+                           (
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid &&
+                             (
+                               (
+                                 memberUid != request.auth.uid &&
+                                 incoming().role == 'owner' &&
+                                 incoming().ownerId == memberUid &&
+                                 getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId == memberUid
+                               ) ||
+                               (
+                                 memberUid == request.auth.uid &&
+                                 incoming().role == 'editor' &&
+                                 incoming().ownerId == getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId &&
+                                 incoming().ownerId != request.auth.uid
+                               )
+                             ) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['role', 'ownerId', 'updatedAt'])
+                           ) ||
+                           // Action 3: Owner syncs updated ownerId on remaining member docs during ownership transfer
+                           (
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid &&
+                             incoming().role == existing().role &&
+                             incoming().ownerId == getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'updatedAt'])
+                           ) ||
+                           // Action 4: Member updates own displayName / avatarUrl (cannot change role!)
+                           (
+                             request.auth.uid == memberUid &&
+                             incoming().role == existing().role &&
+                             incoming().ownerId == existing().ownerId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberUid) && (
+                           // Owner removes a non-owner member
+                           (
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid &&
+                             memberUid != request.auth.uid
+                           ) ||
+                           // Non-owner leaves workspace
+                           (
+                             request.auth.uid == memberUid &&
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId != request.auth.uid
+                           ) ||
+                           // Sole owner deletes entire workspace in same batch
+                           (
+                             request.auth.uid == memberUid &&
+                             get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid &&
+                             !existsAfter(/databases/$(database)/documents/families/$(familyId))
+                           )
+                         );
+      }
+
+      // -----------------------------------------------------------------------
+      // 4b. Subcollection: /families/{familyId}/activityLogs/{logId} (Append-Only)
+      // -----------------------------------------------------------------------
+      match /activityLogs/{logId} {
+        allow get: if isSignedIn() &&
+                      isValidId(familyId) &&
+                      isValidId(logId) &&
+                      (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+
+        // Zero get() inside list: owner can query audit logs; actors can query own entries
+        allow list: if isSignedIn() &&
+                       (existing().ownerId == request.auth.uid || existing().actorUid == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'actorUid', 'actorName', 'actionType', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'actorUid', 'actorName', 'actionType', 'summary', 'createdAt']) &&
+                         isValidActivityLog(incoming(), familyId) &&
+                         incoming().actorUid == request.auth.uid &&
+                         (
+                           (existsAfter(/databases/$(database)/documents/families/$(familyId)) &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/families/$(familyId)).data.memberUids &&
+                            incoming().ownerId == getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId) ||
+                           (exists(/databases/$(database)/documents/families/$(familyId)) &&
+                            request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids &&
+                            incoming().ownerId == get(/databases/$(database)/documents/families/$(familyId)).data.ownerId)
+                         );
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4c. Phase 3 Workspace Authorization & Validation Helpers
+      // -----------------------------------------------------------------------
+      function isMemberOfThisFamily() {
+        return isSignedIn() &&
+               isValidId(familyId) &&
+               exists(/databases/$(database)/documents/families/$(familyId)) &&
+               (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+      }
+
+      function isOwnerOfThisFamily() {
+        return isMemberOfThisFamily() &&
+               get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid;
+      }
+
+      function isEditorOrOwnerOfThisFamily() {
+        return isMemberOfThisFamily() &&
+               exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) &&
+               get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data.role in ['owner', 'editor'];
+      }
+
+      function isValidRecipe(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+               data.shortDescription is string && data.shortDescription.size() <= 400 &&
+               data.cuisine is string && data.cuisine.size() <= 60 &&
+               data.mealCategory is string && data.mealCategory.size() <= 60 &&
+               data.prepMinutes is int && data.prepMinutes >= 0 && data.prepMinutes <= 2880 &&
+               data.cookMinutes is int && data.cookMinutes >= 0 && data.cookMinutes <= 2880 &&
+               data.totalMinutes is int && data.totalMinutes == (data.prepMinutes + data.cookMinutes) &&
+               data.servings is number && data.servings > 0 && data.servings <= 100 &&
+               data.difficulty is string && data.difficulty in ['Easy', 'Medium', 'Hard'] &&
+               data.ingredients is list && data.ingredients.size() <= 80 &&
+               data.steps is list && data.steps.size() <= 60 &&
+               data.tags is list && data.tags.size() <= 20 &&
+               data.dietaryLabels is list && data.dietaryLabels.size() <= 15 &&
+               data.contributorUid is string && isValidId(data.contributorUid) &&
+               data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 80 &&
+               data.familyStory is string && data.familyStory.size() <= 2000 &&
+               data.sourceInfo is string && data.sourceInfo.size() <= 300 &&
+               data.status is string && data.status in ['draft', 'published'] &&
+               data.coverMediaId is string && data.coverMediaId.size() <= 128 &&
+               data.coverImageData is string && data.coverImageData.size() <= 320000 &&
+               data.currentVersion is int && data.currentVersion >= 1 && data.currentVersion <= 1000 &&
+               data.favoriteCount is int && data.favoriteCount >= 0 &&
+               data.createdByUid is string && isValidId(data.createdByUid) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      function isValidRecipeMedia(data, recipeId) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.recipeId is string && data.recipeId == recipeId &&
+               data.uploadedByUid is string && isValidId(data.uploadedByUid) &&
+               data.mediaRole is string && data.mediaRole in ['main', 'additional', 'step'] &&
+               data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+               data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 350000 &&
+               data.dataUri is string && data.dataUri.size() >= 20 && data.dataUri.size() <= 520000 &&
+               data.caption is string && data.caption.size() <= 200 &&
+               data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidRecipeVersion(data, recipeId) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.recipeId is string && data.recipeId == recipeId &&
+               data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 1000 &&
+               data.editedByUid is string && isValidId(data.editedByUid) &&
+               data.editorName is string && data.editorName.size() >= 1 && data.editorName.size() <= 80 &&
+               data.changeSummary is string && data.changeSummary.size() >= 2 && data.changeSummary.size() <= 300 &&
+               data.changedSections is list && data.changedSections.size() <= 12 &&
+               data.snapshotTitle is string && data.snapshotTitle.size() >= 2 && data.snapshotTitle.size() <= 120 &&
+               data.snapshotDescription is string && data.snapshotDescription.size() <= 400 &&
+               data.snapshotServings is number && data.snapshotServings > 0 && data.snapshotServings <= 100 &&
+               data.snapshotPrepMinutes is int && data.snapshotPrepMinutes >= 0 && data.snapshotPrepMinutes <= 2880 &&
+               data.snapshotCookMinutes is int && data.snapshotCookMinutes >= 0 && data.snapshotCookMinutes <= 2880 &&
+               data.snapshotDifficulty is string && data.snapshotDifficulty in ['Easy', 'Medium', 'Hard'] &&
+               data.snapshotCuisine is string && data.snapshotCuisine.size() <= 60 &&
+               data.snapshotMealCategory is string && data.snapshotMealCategory.size() <= 60 &&
+               data.snapshotFamilyStory is string && data.snapshotFamilyStory.size() <= 2000 &&
+               data.snapshotSourceInfo is string && data.snapshotSourceInfo.size() <= 300 &&
+               data.snapshotCoverImageData is string && data.snapshotCoverImageData.size() <= 320000 &&
+               data.snapshotIngredients is list && data.snapshotIngredients.size() <= 80 &&
+               data.snapshotSteps is list && data.snapshotSteps.size() <= 60 &&
+               data.snapshotTags is list && data.snapshotTags.size() <= 20 &&
+               data.snapshotDietaryLabels is list && data.snapshotDietaryLabels.size() <= 15 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidCollection(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+               data.description is string && data.description.size() <= 240 &&
+               data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16 &&
+               data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16 &&
+               data.recipeIds is list && data.recipeIds.size() <= 200 &&
+               data.createdByUid is string && isValidId(data.createdByUid);
+      }
+
+      function isValidShoppingItem(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+               (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity > 0 && data.quantity <= 100000)) &&
+               data.unit is string && data.unit.size() <= 24 &&
+               data.prepNote is string && data.prepNote.size() <= 160 &&
+               data.sourceRecipeId is string && data.sourceRecipeId.size() <= 128 &&
+               data.sourceRecipeTitle is string && data.sourceRecipeTitle.size() <= 120 &&
+               data.checked is bool &&
+               data.addedByUid is string && isValidId(data.addedByUid) &&
+               data.checkedByUid is string && data.checkedByUid.size() <= 128;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4d. Subcollection: /families/{familyId}/recipes/{recipeId}
+      // -----------------------------------------------------------------------
+      match /recipes/{recipeId} {
+        // Owners/Editors can read drafts & published; Viewers can read published only
+        allow get, list: if isMemberOfThisFamily() &&
+                            (isEditorOrOwnerOfThisFamily() || existing().status == 'published');
+
+        allow create: if isValidId(recipeId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll([
+                           'familyId', 'title', 'shortDescription', 'cuisine', 'mealCategory',
+                           'prepMinutes', 'cookMinutes', 'totalMinutes', 'servings', 'difficulty',
+                           'ingredients', 'steps', 'tags', 'dietaryLabels',
+                           'contributorUid', 'contributorName', 'familyStory', 'sourceInfo',
+                           'status', 'coverMediaId', 'coverImageData', 'currentVersion',
+                           'favoriteCount', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'familyId', 'title', 'shortDescription', 'cuisine', 'mealCategory',
+                           'prepMinutes', 'cookMinutes', 'totalMinutes', 'servings', 'difficulty',
+                           'ingredients', 'steps', 'tags', 'dietaryLabels',
+                           'contributorUid', 'contributorName', 'familyStory', 'sourceInfo',
+                           'status', 'coverMediaId', 'coverImageData', 'currentVersion',
+                           'favoriteCount', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRecipe(incoming()) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         incoming().currentVersion == 1 &&
+                         incoming().favoriteCount == 0 &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(recipeId) &&
+                         isValidRecipe(incoming()) &&
+                         // Workspace familyId & creator are strictly immutable (prevents cross-family move)
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action 1: Owner or Editor edits/publishes/restores recipe
+                           (
+                             isEditorOrOwnerOfThisFamily() &&
+                             incoming().updatedByUid == request.auth.uid &&
+                             incoming().favoriteCount == existing().favoriteCount &&
+                             incoming().currentVersion >= existing().currentVersion &&
+                             incoming().currentVersion <= existing().currentVersion + 1 &&
+                             isValidUpdateTimestamp(incoming()) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'title', 'shortDescription', 'cuisine', 'mealCategory',
+                               'prepMinutes', 'cookMinutes', 'totalMinutes', 'servings', 'difficulty',
+                               'ingredients', 'steps', 'tags', 'dietaryLabels',
+                               'contributorUid', 'contributorName', 'familyStory', 'sourceInfo',
+                               'status', 'coverMediaId', 'coverImageData', 'currentVersion',
+                               'updatedByUid', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action 2: Any family member (including Viewer) adjusts favoriteCount by +/-1
+                           (
+                             isMemberOfThisFamily() &&
+                             (isEditorOrOwnerOfThisFamily() || existing().status == 'published') &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['favoriteCount']) &&
+                             (
+                               incoming().favoriteCount == existing().favoriteCount + 1 ||
+                               incoming().favoriteCount == existing().favoriteCount - 1
+                             )
+                           )
+                         );
+
+        allow delete: if isValidId(recipeId) && (
+                           isOwnerOfThisFamily() ||
+                           (isEditorOrOwnerOfThisFamily() && existing().createdByUid == request.auth.uid)
+                         );
+
+        // 4d-i. Private Recipe Media (/families/{familyId}/recipes/{recipeId}/media/{mediaId})
+        match /media/{mediaId} {
+          allow get, list: if isValidId(recipeId) && isMemberOfThisFamily();
+
+          allow create: if isValidId(recipeId) &&
+                           isValidId(mediaId) &&
+                           isEditorOrOwnerOfThisFamily() &&
+                           incoming().keys().hasAll(['familyId', 'recipeId', 'uploadedByUid', 'mediaRole', 'mimeType', 'sizeBytes', 'dataUri', 'caption', 'sortOrder', 'createdAt']) &&
+                           incoming().keys().hasOnly(['familyId', 'recipeId', 'uploadedByUid', 'mediaRole', 'mimeType', 'sizeBytes', 'dataUri', 'caption', 'sortOrder', 'createdAt']) &&
+                           incoming().uploadedByUid == request.auth.uid &&
+                           isValidRecipeMedia(incoming(), recipeId);
+
+          allow update: if isValidId(recipeId) &&
+                           isValidId(mediaId) &&
+                           isEditorOrOwnerOfThisFamily() &&
+                           isValidRecipeMedia(incoming(), recipeId) &&
+                           incoming().familyId == existing().familyId &&
+                           incoming().recipeId == existing().recipeId &&
+                           incoming().uploadedByUid == existing().uploadedByUid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['mediaRole', 'caption', 'sortOrder', 'dataUri', 'mimeType', 'sizeBytes']);
+
+          allow delete: if isValidId(recipeId) && isValidId(mediaId) && isEditorOrOwnerOfThisFamily();
+        }
+
+        // 4d-ii. Immutable Recipe Versions (/families/{familyId}/recipes/{recipeId}/versions/{versionId})
+        match /versions/{versionId} {
+          allow get, list: if isValidId(recipeId) && isMemberOfThisFamily();
+
+          allow create: if isValidId(recipeId) &&
+                           isValidId(versionId) &&
+                           isEditorOrOwnerOfThisFamily() &&
+                           incoming().keys().hasAll([
+                             'familyId', 'recipeId', 'versionNumber', 'editedByUid', 'editorName',
+                             'changeSummary', 'changedSections', 'snapshotTitle', 'snapshotDescription',
+                             'snapshotServings', 'snapshotPrepMinutes', 'snapshotCookMinutes',
+                             'snapshotDifficulty', 'snapshotCuisine', 'snapshotMealCategory',
+                             'snapshotFamilyStory', 'snapshotSourceInfo', 'snapshotCoverImageData',
+                             'snapshotIngredients', 'snapshotSteps', 'snapshotTags',
+                             'snapshotDietaryLabels', 'createdAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'familyId', 'recipeId', 'versionNumber', 'editedByUid', 'editorName',
+                             'changeSummary', 'changedSections', 'snapshotTitle', 'snapshotDescription',
+                             'snapshotServings', 'snapshotPrepMinutes', 'snapshotCookMinutes',
+                             'snapshotDifficulty', 'snapshotCuisine', 'snapshotMealCategory',
+                             'snapshotFamilyStory', 'snapshotSourceInfo', 'snapshotCoverImageData',
+                             'snapshotIngredients', 'snapshotSteps', 'snapshotTags',
+                             'snapshotDietaryLabels', 'createdAt'
+                           ]) &&
+                           incoming().editedByUid == request.auth.uid &&
+                           isValidRecipeVersion(incoming(), recipeId);
+
+          allow update, delete: if false;
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 4e. Subcollection: /families/{familyId}/favorites/{favId}
+      // -----------------------------------------------------------------------
+      match /favorites/{favId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(favId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'recipeId', 'userId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'recipeId', 'userId', 'createdAt']) &&
+                         incoming().familyId == familyId &&
+                         incoming().userId == request.auth.uid &&
+                         isValidId(incoming().recipeId) &&
+                         favId == (request.auth.uid + '_' + incoming().recipeId) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+        allow update: if false;
+
+        allow delete: if isValidId(favId) &&
+                         isMemberOfThisFamily() &&
+                         existing().userId == request.auth.uid;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4f. Subcollection: /families/{familyId}/collections/{collectionId}
+      // -----------------------------------------------------------------------
+      match /collections/{collectionId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(collectionId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'name', 'description', 'emoji', 'accentColor', 'recipeIds', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'name', 'description', 'emoji', 'accentColor', 'recipeIds', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         isValidCollection(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(collectionId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidCollection(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'emoji', 'accentColor', 'recipeIds', 'updatedAt']);
+
+        allow delete: if isValidId(collectionId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // -----------------------------------------------------------------------
+      // 4g. Subcollection: /families/{familyId}/shoppingItems/{itemId}
+      // -----------------------------------------------------------------------
+      match /shoppingItems/{itemId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'name', 'unit', 'prepNote', 'sourceRecipeId', 'sourceRecipeTitle', 'checked', 'addedByUid', 'checkedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'name', 'quantity', 'unit', 'prepNote', 'sourceRecipeId', 'sourceRecipeTitle', 'checked', 'addedByUid', 'checkedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().addedByUid == request.auth.uid &&
+                         isValidShoppingItem(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidShoppingItem(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().addedByUid == existing().addedByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'unit', 'prepNote', 'checked', 'checkedByUid', 'updatedAt']);
+
+        allow delete: if isValidId(itemId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // -----------------------------------------------------------------------
+      // 4h. Phase 4 & 5 Subcollection: /families/{familyId}/pantryItems/{itemId}
+      // -----------------------------------------------------------------------
+      function isValidCurrency(val) {
+        return val is string && val in ['INR', 'USD', 'EUR', 'GBP'];
+      }
+
+      function isValidPantryItem(data) {
+        let negAllowed = ('adminNegativeOverride' in data && data.adminNegativeOverride == true && isOwnerOfThisFamily());
+        return data.familyId is string && data.familyId == familyId &&
+               data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+               (!('quantity' in data) || data.quantity == null || (
+                 data.quantity is number &&
+                 data.quantity <= 100000 &&
+                 (data.quantity >= 0 || (negAllowed && data.quantity >= -100000))
+               )) &&
+               data.unit is string && data.unit.size() <= 24 &&
+               data.category is string && data.category.size() <= 48 &&
+               (!('purchaseDateEpochMs' in data) || data.purchaseDateEpochMs == null || (data.purchaseDateEpochMs is int && data.purchaseDateEpochMs >= 0)) &&
+               (!('expiryDateEpochMs' in data) || data.expiryDateEpochMs == null || (data.expiryDateEpochMs is int && data.expiryDateEpochMs >= 0)) &&
+               (!('storageLocation' in data) || (data.storageLocation is string && data.storageLocation.size() <= 60)) &&
+               (!('estimatedCost' in data) || data.estimatedCost == null || (data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 1000000)) &&
+               (!('currency' in data) || isValidCurrency(data.currency)) &&
+               (!('minStockThreshold' in data) || data.minStockThreshold == null || (data.minStockThreshold is number && data.minStockThreshold >= 0 && data.minStockThreshold <= 100000)) &&
+               (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+               (!('adminNegativeOverride' in data) || (data.adminNegativeOverride is bool && (!data.adminNegativeOverride || isOwnerOfThisFamily()))) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      match /pantryItems/{itemId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'name', 'unit', 'category', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'familyId', 'name', 'quantity', 'unit', 'category',
+                           'purchaseDateEpochMs', 'expiryDateEpochMs', 'storageLocation',
+                           'estimatedCost', 'currency', 'minStockThreshold', 'notes',
+                           'adminNegativeOverride', 'updatedByUid', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidPantryItem(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidPantryItem(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'quantity', 'unit', 'category',
+                           'purchaseDateEpochMs', 'expiryDateEpochMs', 'storageLocation',
+                           'estimatedCost', 'currency', 'minStockThreshold', 'notes',
+                           'adminNegativeOverride', 'updatedByUid', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(itemId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // -----------------------------------------------------------------------
+      // 4i. Phase 4 AI Kitchen Agent Helpers & Subcollections
+      // -----------------------------------------------------------------------
+      function isValidAiConversation(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && isValidId(data.userId) &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+               data.contextSummary is string && data.contextSummary.size() <= 2000 &&
+               data.activeDraftId is string && data.activeDraftId.size() <= 128 &&
+               data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000 &&
+               data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40 &&
+               data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64;
+      }
+
+      function isValidAiMessage(data, conversationId) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.conversationId is string && data.conversationId == conversationId &&
+               data.userId is string && isValidId(data.userId) &&
+               data.role is string && data.role in ['user', 'assistant', 'tool', 'system'] &&
+               data.content is string && data.content.size() <= 12000 &&
+               data.inputModality is string && data.inputModality in ['text', 'voice', 'image', 'multimodal'] &&
+               data.toolNames is list && data.toolNames.size() <= 20 &&
+               data.uncertainNotes is list && data.uncertainNotes.size() <= 20 &&
+               data.promptTokens is int && data.promptTokens >= 0 && data.promptTokens <= 200000 &&
+               data.completionTokens is int && data.completionTokens >= 0 && data.completionTokens <= 200000 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidAiDraftRecipe(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && isValidId(data.userId) &&
+               data.conversationId is string && data.conversationId.size() <= 128 &&
+               data.linkedRecipeId is string && data.linkedRecipeId.size() <= 128 &&
+               data.status is string && data.status in ['collecting', 'ready_for_review', 'saved_draft', 'published', 'discarded'] &&
+               data.title is string && data.title.size() <= 140 &&
+               data.draftJson is string && data.draftJson.size() <= 120000 &&
+               data.manuallyEditedFields is list && data.manuallyEditedFields.size() <= 40 &&
+               data.uncertainFields is list && data.uncertainFields.size() <= 40 &&
+               data.missingFields is list && data.missingFields.size() <= 40 &&
+               data.extractedRawText is string && data.extractedRawText.size() <= 8000;
+      }
+
+      function isValidAiUsageLog(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && isValidId(data.userId) &&
+               data.conversationId is string && data.conversationId.size() <= 128 &&
+               data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40 &&
+               data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64 &&
+               data.requestType is string && data.requestType in ['chat', 'vision_ocr', 'voice_extract', 'tool_call', 'summarize'] &&
+               data.promptTokens is int && data.promptTokens >= 0 && data.promptTokens <= 500000 &&
+               data.completionTokens is int && data.completionTokens >= 0 && data.completionTokens <= 500000 &&
+               data.totalTokens is int && data.totalTokens >= 0 && data.totalTokens <= 1000000 &&
+               data.estimatedCostUsd is number && data.estimatedCostUsd >= 0 && data.estimatedCostUsd <= 100 &&
+               data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 300000 &&
+               data.success is bool &&
+               data.errorCode is string && data.errorCode.size() <= 80 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidAiActionLog(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && isValidId(data.userId) &&
+               data.conversationId is string && data.conversationId.size() <= 128 &&
+               data.recipeId is string && data.recipeId.size() <= 128 &&
+               data.toolName is string && data.toolName.size() >= 1 && data.toolName.size() <= 80 &&
+               data.actionStatus is string && data.actionStatus in ['executed', 'proposed', 'approved', 'rejected', 'denied', 'failed'] &&
+               data.actorRole is string && data.actorRole in ['owner', 'editor', 'viewer'] &&
+               data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      // AI Conversations: strictly scoped to owning user + active family membership
+      match /aiConversations/{conversationId} {
+        allow get, list: if isMemberOfThisFamily() && existing().userId == request.auth.uid;
+
+        allow create: if isValidId(conversationId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'userId', 'title', 'contextSummary', 'activeDraftId', 'messageCount', 'provider', 'modelName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'userId', 'title', 'contextSummary', 'activeDraftId', 'messageCount', 'provider', 'modelName', 'createdAt', 'updatedAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidAiConversation(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(conversationId) &&
+                         isMemberOfThisFamily() &&
+                         existing().userId == request.auth.uid &&
+                         incoming().userId == existing().userId &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidAiConversation(incoming()) &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contextSummary', 'activeDraftId', 'messageCount', 'provider', 'modelName', 'updatedAt']);
+
+        allow delete: if isValidId(conversationId) &&
+                         isMemberOfThisFamily() &&
+                         existing().userId == request.auth.uid;
+
+        // Messages inside conversation: strictly scoped to owning user + parent conversation owner
+        match /messages/{messageId} {
+          allow get, list: if isValidId(conversationId) &&
+                              isMemberOfThisFamily() &&
+                              existing().userId == request.auth.uid;
+
+          allow create: if isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           isMemberOfThisFamily() &&
+                           incoming().keys().hasAll(['familyId', 'conversationId', 'userId', 'role', 'content', 'inputModality', 'toolNames', 'uncertainNotes', 'promptTokens', 'completionTokens', 'createdAt']) &&
+                           incoming().keys().hasOnly(['familyId', 'conversationId', 'userId', 'role', 'content', 'inputModality', 'toolNames', 'uncertainNotes', 'promptTokens', 'completionTokens', 'createdAt']) &&
+                           incoming().userId == request.auth.uid &&
+                           exists(/databases/$(database)/documents/families/$(familyId)/aiConversations/$(conversationId)) &&
+                           get(/databases/$(database)/documents/families/$(familyId)/aiConversations/$(conversationId)).data.userId == request.auth.uid &&
+                           isValidAiMessage(incoming(), conversationId);
+
+          allow update: if false;
+
+          allow delete: if isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           isMemberOfThisFamily() &&
+                           existing().userId == request.auth.uid;
+        }
+      }
+
+      // AI Draft Recipes: user-scoped drafts; write requires Editor or Owner role
+      match /aiDraftRecipes/{draftId} {
+        allow get, list: if isMemberOfThisFamily() && existing().userId == request.auth.uid;
+
+        allow create: if isValidId(draftId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'userId', 'conversationId', 'linkedRecipeId', 'status', 'title', 'draftJson', 'manuallyEditedFields', 'uncertainFields', 'missingFields', 'extractedRawText', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'userId', 'conversationId', 'linkedRecipeId', 'status', 'title', 'draftJson', 'manuallyEditedFields', 'uncertainFields', 'missingFields', 'extractedRawText', 'createdAt', 'updatedAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidAiDraftRecipe(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(draftId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         existing().userId == request.auth.uid &&
+                         incoming().userId == existing().userId &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidAiDraftRecipe(incoming()) &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['conversationId', 'linkedRecipeId', 'status', 'title', 'draftJson', 'manuallyEditedFields', 'uncertainFields', 'missingFields', 'extractedRawText', 'updatedAt']);
+
+        allow delete: if isValidId(draftId) &&
+                         isMemberOfThisFamily() &&
+                         existing().userId == request.auth.uid;
+      }
+
+      // AI Usage Logs: strictly append-only (no update/delete); readable by actor or Owner
+      match /aiUsageLogs/{logId} {
+        allow get, list: if isMemberOfThisFamily() &&
+                            (existing().userId == request.auth.uid || isOwnerOfThisFamily());
+
+        allow create: if isValidId(logId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'userId', 'conversationId', 'provider', 'modelName', 'requestType', 'promptTokens', 'completionTokens', 'totalTokens', 'estimatedCostUsd', 'latencyMs', 'success', 'errorCode', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'userId', 'conversationId', 'provider', 'modelName', 'requestType', 'promptTokens', 'completionTokens', 'totalTokens', 'estimatedCostUsd', 'latencyMs', 'success', 'errorCode', 'createdAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidAiUsageLog(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // AI Action Logs: strictly append-only (no update/delete); readable by actor or Owner
+      match /aiActionLogs/{logId} {
+        allow get, list: if isMemberOfThisFamily() &&
+                            (existing().userId == request.auth.uid || isOwnerOfThisFamily());
+
+        allow create: if isValidId(logId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'userId', 'conversationId', 'recipeId', 'toolName', 'actionStatus', 'actorRole', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'userId', 'conversationId', 'recipeId', 'toolName', 'actionStatus', 'actorRole', 'summary', 'createdAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidAiActionLog(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4j. Phase 5 Smart Kitchen Subcollections
+      // -----------------------------------------------------------------------
+      function isValidMealPlan(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+               data.startDateIso is string && data.startDateIso.size() == 10 &&
+               data.endDateIso is string && data.endDateIso.size() == 10 &&
+               data.notes is string && data.notes.size() <= 1000 &&
+               isValidCurrency(data.currency) &&
+               (!('budgetLimit' in data) || data.budgetLimit == null || (data.budgetLimit is number && data.budgetLimit >= 0 && data.budgetLimit <= 10000000)) &&
+               data.createdByUid is string && isValidId(data.createdByUid) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      function isValidMealPlanItem(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.planId is string && data.planId.size() <= 128 &&
+               data.dateIso is string && data.dateIso.size() == 10 &&
+               data.mealCategory is string && data.mealCategory.size() >= 1 && data.mealCategory.size() <= 48 &&
+               data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 500 &&
+               data.recipeId is string && data.recipeId.size() <= 128 &&
+               data.recipeTitle is string && data.recipeTitle.size() <= 140 &&
+               data.customTitle is string && data.customTitle.size() <= 140 &&
+               (data.recipeTitle.size() >= 1 || data.customTitle.size() >= 1) &&
+               data.servings is number && data.servings > 0 && data.servings <= 100 &&
+               data.notes is string && data.notes.size() <= 500 &&
+               data.status is string && data.status in ['planned', 'cooked', 'skipped'] &&
+               data.sourceType is string && data.sourceType in ['manual', 'saved_recipe', 'ai_approved'] &&
+               data.createdByUid is string && isValidId(data.createdByUid) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      function isValidPantryTransaction(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.pantryItemId is string && isValidId(data.pantryItemId) &&
+               data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+               data.transactionType is string && data.transactionType in ['purchase', 'consumption', 'adjustment', 'spoilage', 'admin_correction'] &&
+               data.deltaQuantity is number && data.deltaQuantity >= -100000 && data.deltaQuantity <= 100000 &&
+               (!('previousQuantity' in data) || data.previousQuantity == null || (data.previousQuantity is number && data.previousQuantity >= -100000 && data.previousQuantity <= 100000)) &&
+               (!('resultingQuantity' in data) || data.resultingQuantity == null || (data.resultingQuantity is number && data.resultingQuantity >= -100000 && data.resultingQuantity <= 100000)) &&
+               data.unit is string && data.unit.size() <= 24 &&
+               (!('estimatedCost' in data) || data.estimatedCost == null || (data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 1000000)) &&
+               isValidCurrency(data.currency) &&
+               data.reason is string && data.reason.size() <= 300 &&
+               data.isAdminCorrection is bool && (!data.isAdminCorrection || isOwnerOfThisFamily()) &&
+               data.actorUid is string && isValidId(data.actorUid) &&
+               data.actorName is string && data.actorName.size() <= 100 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidShoppingList(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+               data.sourceType is string && data.sourceType in ['manual', 'meal_plan', 'recipe', 'ai_proposal'] &&
+               data.linkedPlanId is string && data.linkedPlanId.size() <= 128 &&
+               data.status is string && data.status in ['active', 'completed', 'archived'] &&
+               isValidCurrency(data.currency) &&
+               (!('budgetLimit' in data) || data.budgetLimit == null || (data.budgetLimit is number && data.budgetLimit >= 0 && data.budgetLimit <= 10000000)) &&
+               data.estimatedTotal is number && data.estimatedTotal >= 0 && data.estimatedTotal <= 10000000 &&
+               data.notes is string && data.notes.size() <= 500 &&
+               data.createdByUid is string && isValidId(data.createdByUid) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      function isValidShoppingListItem(data, listId) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.listId is string && data.listId == listId &&
+               data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+               data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 120 &&
+               (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 0 && data.quantity <= 100000)) &&
+               data.unit is string && data.unit.size() <= 24 &&
+               data.category is string && data.category.size() <= 48 &&
+               data.optional is bool &&
+               data.incompatibleUnitWarning is bool &&
+               (!('pantryAvailableQty' in data) || data.pantryAvailableQty == null || (data.pantryAvailableQty is number && data.pantryAvailableQty >= 0 && data.pantryAvailableQty <= 100000)) &&
+               data.pantryAvailableUnit is string && data.pantryAvailableUnit.size() <= 24 &&
+               data.deductedFromPantry is bool &&
+               data.sourceRecipeIds is list && data.sourceRecipeIds.size() <= 40 &&
+               data.sourceRecipeTitles is list && data.sourceRecipeTitles.size() <= 40 &&
+               (!('estimatedCost' in data) || data.estimatedCost == null || (data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 1000000)) &&
+               isValidCurrency(data.currency) &&
+               data.assignedToUid is string && data.assignedToUid.size() <= 128 &&
+               data.assignedToName is string && data.assignedToName.size() <= 100 &&
+               data.purchased is bool &&
+               data.purchasedByUid is string && data.purchasedByUid.size() <= 128 &&
+               data.notes is string && data.notes.size() <= 300 &&
+               data.createdByUid is string && isValidId(data.createdByUid);
+      }
+
+      function isValidShoppingHistoryEntry(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.listId is string && data.listId.size() <= 128 &&
+               data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 120 &&
+               data.purchasedItemCount is int && data.purchasedItemCount >= 0 && data.purchasedItemCount <= 5000 &&
+               data.totalEstimatedCost is number && data.totalEstimatedCost >= 0 && data.totalEstimatedCost <= 10000000 &&
+               isValidCurrency(data.currency) &&
+               data.actorUid is string && isValidId(data.actorUid) &&
+               data.actorName is string && data.actorName.size() <= 100 &&
+               data.summary is string && data.summary.size() <= 500 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidLeftoverItem(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.dishName is string && data.dishName.size() >= 1 && data.dishName.size() <= 140 &&
+               data.sourceRecipeId is string && data.sourceRecipeId.size() <= 128 &&
+               data.quantityText is string && data.quantityText.size() <= 80 &&
+               data.servingsRemaining is number && data.servingsRemaining >= 0 && data.servingsRemaining <= 100 &&
+               data.preparedDateEpochMs is int && data.preparedDateEpochMs >= 0 &&
+               data.storageMethod is string && data.storageMethod in ['Refrigerator', 'Freezer', 'Countertop', 'Other'] &&
+               (!('useByDateEpochMs' in data) || data.useByDateEpochMs == null || (data.useByDateEpochMs is int && data.useByDateEpochMs >= 0)) &&
+               data.notes is string && data.notes.size() <= 500 &&
+               data.status is string && data.status in ['active', 'consumed', 'discarded'] &&
+               data.createdByUid is string && isValidId(data.createdByUid) &&
+               data.updatedByUid is string && isValidId(data.updatedByUid);
+      }
+
+      function isValidKitchenNotification(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && data.userId.size() <= 128 &&
+               data.category is string && data.category in ['expiring_soon', 'expiring_today', 'expired', 'low_stock', 'shopping_update', 'meal_plan'] &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+               data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+               data.relatedEntityId is string && data.relatedEntityId.size() <= 128 &&
+               data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160 &&
+               data.read is bool &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      function isValidNotificationPreference(data, targetUid) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.userId is string && data.userId == targetUid &&
+               data.expiryLeadDays is int && data.expiryLeadDays >= 1 && data.expiryLeadDays <= 30 &&
+               data.notifyExpiringSoon is bool &&
+               data.notifyExpired is bool &&
+               data.notifyLowStock is bool &&
+               data.notifyShoppingUpdates is bool &&
+               data.notifyMealPlanReminders is bool &&
+               data.quietHoursStart is string && data.quietHoursStart.size() <= 8 &&
+               data.quietHoursEnd is string && data.quietHoursEnd.size() <= 8 &&
+               data.updatedAt is timestamp && data.updatedAt <= request.time;
+      }
+
+      function isValidAutomationEvent(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.eventType is string && data.eventType in [
+                 'meal_plan_finalized',
+                 'shopping_list_generated',
+                 'pantry_quantity_updated',
+                 'ingredient_approaching_expiry',
+                 'ingredient_below_threshold',
+                 'leftover_recorded'
+               ] &&
+               data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160 &&
+               data.actorUid is string && isValidId(data.actorUid) &&
+               data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+               data.payloadJson is string && data.payloadJson.size() <= 8000 &&
+               data.deliveryStatus is string && data.deliveryStatus in ['recorded', 'dispatched', 'skipped_duplicate', 'failed'] &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      // Meal Plans: members read; Editor+ write
+      match /mealPlans/{planId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(planId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'title', 'startDateIso', 'endDateIso', 'notes', 'currency', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'title', 'startDateIso', 'endDateIso', 'notes', 'currency', 'budgetLimit', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidMealPlan(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(planId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidMealPlan(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'startDateIso', 'endDateIso', 'notes', 'currency', 'budgetLimit', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isValidId(planId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // Meal Plan Items: members read; Editor+ write
+      match /mealPlanItems/{itemId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'planId', 'dateIso', 'mealCategory', 'sortOrder', 'recipeId', 'recipeTitle', 'customTitle', 'servings', 'notes', 'status', 'sourceType', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'planId', 'dateIso', 'mealCategory', 'sortOrder', 'recipeId', 'recipeTitle', 'customTitle', 'servings', 'notes', 'status', 'sourceType', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidMealPlanItem(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(itemId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidMealPlanItem(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'dateIso', 'mealCategory', 'sortOrder', 'recipeId', 'recipeTitle', 'customTitle', 'servings', 'notes', 'status', 'sourceType', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isValidId(itemId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // Pantry Transactions: strictly immutable append-only ledger
+      match /pantryTransactions/{txId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(txId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'pantryItemId', 'itemName', 'transactionType', 'deltaQuantity', 'unit', 'currency', 'reason', 'isAdminCorrection', 'actorUid', 'actorName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'pantryItemId', 'itemName', 'transactionType', 'deltaQuantity', 'previousQuantity', 'resultingQuantity', 'unit', 'estimatedCost', 'currency', 'reason', 'isAdminCorrection', 'actorUid', 'actorName', 'createdAt']) &&
+                         incoming().actorUid == request.auth.uid &&
+                         isValidPantryTransaction(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // Multi-List Shopping Lists & Items: members read; Editor+ write
+      match /shoppingLists/{listId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(listId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'title', 'sourceType', 'linkedPlanId', 'status', 'currency', 'estimatedTotal', 'notes', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'title', 'sourceType', 'linkedPlanId', 'status', 'currency', 'budgetLimit', 'estimatedTotal', 'notes', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidShoppingList(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(listId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidShoppingList(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sourceType', 'linkedPlanId', 'status', 'currency', 'budgetLimit', 'estimatedTotal', 'notes', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isValidId(listId) && isEditorOrOwnerOfThisFamily();
+
+        match /items/{itemId} {
+          allow get, list: if isValidId(listId) && isMemberOfThisFamily();
+
+          allow create: if isValidId(listId) &&
+                           isValidId(itemId) &&
+                           isEditorOrOwnerOfThisFamily() &&
+                           incoming().keys().hasAll(['familyId', 'listId', 'name', 'normalizedName', 'unit', 'category', 'optional', 'incompatibleUnitWarning', 'pantryAvailableUnit', 'deductedFromPantry', 'sourceRecipeIds', 'sourceRecipeTitles', 'currency', 'assignedToUid', 'assignedToName', 'purchased', 'purchasedByUid', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['familyId', 'listId', 'name', 'normalizedName', 'quantity', 'unit', 'category', 'optional', 'incompatibleUnitWarning', 'pantryAvailableQty', 'pantryAvailableUnit', 'deductedFromPantry', 'sourceRecipeIds', 'sourceRecipeTitles', 'estimatedCost', 'currency', 'assignedToUid', 'assignedToName', 'purchased', 'purchasedByUid', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                           incoming().createdByUid == request.auth.uid &&
+                           isValidShoppingListItem(incoming(), listId) &&
+                           isValidCreateTimestamps(incoming());
+
+          allow update: if isValidId(listId) &&
+                           isValidId(itemId) &&
+                           isEditorOrOwnerOfThisFamily() &&
+                           isValidShoppingListItem(incoming(), listId) &&
+                           incoming().familyId == existing().familyId &&
+                           incoming().listId == existing().listId &&
+                           incoming().createdByUid == existing().createdByUid &&
+                           incoming().createdAt == existing().createdAt &&
+                           isValidUpdateTimestamp(incoming()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'quantity', 'unit', 'category', 'optional', 'incompatibleUnitWarning', 'pantryAvailableQty', 'pantryAvailableUnit', 'deductedFromPantry', 'sourceRecipeIds', 'sourceRecipeTitles', 'estimatedCost', 'currency', 'assignedToUid', 'assignedToName', 'purchased', 'purchasedByUid', 'notes', 'updatedAt']);
+
+          allow delete: if isValidId(listId) && isValidId(itemId) && isEditorOrOwnerOfThisFamily();
+        }
+      }
+
+      // Shopping History: strictly append-only audit log
+      match /shoppingHistory/{entryId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(entryId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'listId', 'listTitle', 'purchasedItemCount', 'totalEstimatedCost', 'currency', 'actorUid', 'actorName', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'listId', 'listTitle', 'purchasedItemCount', 'totalEstimatedCost', 'currency', 'actorUid', 'actorName', 'summary', 'createdAt']) &&
+                         incoming().actorUid == request.auth.uid &&
+                         isValidShoppingHistoryEntry(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // Leftover Items: members read; Editor+ write
+      match /leftoverItems/{leftoverId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(leftoverId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'dishName', 'sourceRecipeId', 'quantityText', 'servingsRemaining', 'preparedDateEpochMs', 'storageMethod', 'notes', 'status', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'dishName', 'sourceRecipeId', 'quantityText', 'servingsRemaining', 'preparedDateEpochMs', 'storageMethod', 'useByDateEpochMs', 'notes', 'status', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidLeftoverItem(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isValidId(leftoverId) &&
+                         isEditorOrOwnerOfThisFamily() &&
+                         isValidLeftoverItem(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['dishName', 'sourceRecipeId', 'quantityText', 'servingsRemaining', 'preparedDateEpochMs', 'storageMethod', 'useByDateEpochMs', 'notes', 'status', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isValidId(leftoverId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // Kitchen Notifications: member read/mark-read; create by member with idempotent doc ID
+      match /notifications/{notifId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(notifId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'userId', 'category', 'title', 'body', 'relatedEntityId', 'idempotencyKey', 'read', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'userId', 'category', 'title', 'body', 'relatedEntityId', 'idempotencyKey', 'read', 'createdAt']) &&
+                         isValidKitchenNotification(incoming());
+
+        allow update: if isValidId(notifId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().idempotencyKey == existing().idempotencyKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().read is bool &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+        allow delete: if isValidId(notifId) && isEditorOrOwnerOfThisFamily();
+      }
+
+      // Notification Preferences: strictly scoped to own member record
+      match /notificationPreferences/{targetUid} {
+        allow get: if isMemberOfThisFamily() && targetUid == request.auth.uid;
+        allow list: if false;
+
+        allow create, update: if isMemberOfThisFamily() &&
+                                 targetUid == request.auth.uid &&
+                                 incoming().keys().hasAll(['familyId', 'userId', 'expiryLeadDays', 'notifyExpiringSoon', 'notifyExpired', 'notifyLowStock', 'notifyShoppingUpdates', 'notifyMealPlanReminders', 'quietHoursStart', 'quietHoursEnd', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['familyId', 'userId', 'expiryLeadDays', 'notifyExpiringSoon', 'notifyExpired', 'notifyLowStock', 'notifyShoppingUpdates', 'notifyMealPlanReminders', 'quietHoursStart', 'quietHoursEnd', 'updatedAt']) &&
+                                 isValidNotificationPreference(incoming(), targetUid);
+
+        allow delete: if false;
+      }
+
+      // Automation Events: strictly immutable append-only idempotent event log
+      match /automationEvents/{eventId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        allow create: if isValidId(eventId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll(['familyId', 'eventType', 'idempotencyKey', 'actorUid', 'summary', 'payloadJson', 'deliveryStatus', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'eventType', 'idempotencyKey', 'actorUid', 'summary', 'payloadJson', 'deliveryStatus', 'createdAt']) &&
+                         incoming().actorUid == request.auth.uid &&
+                         isValidAutomationEvent(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4k. Phase 6: Interactive Cooking Sessions, Timers & Notes
+      // -----------------------------------------------------------------------
+      function isValidCookingSession(data) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.recipeId is string && isValidId(data.recipeId) &&
+               data.recipeTitle is string && data.recipeTitle.size() >= 1 && data.recipeTitle.size() <= 160 &&
+               data.recipeVersion is int && data.recipeVersion >= 1 && data.recipeVersion <= 100000 &&
+               data.userId is string && isValidId(data.userId) &&
+               data.chefName is string && data.chefName.size() <= 120 &&
+               data.status is string && data.status in ['preparing', 'cooking', 'paused', 'completed', 'abandoned'] &&
+               data.currentStepIndex is int && data.currentStepIndex >= 0 && data.currentStepIndex <= 200 &&
+               data.completedStepIndices is list && data.completedStepIndices.size() <= 200 &&
+               data.skippedStepIndices is list && data.skippedStepIndices.size() <= 200 &&
+               data.totalSteps is int && data.totalSteps >= 0 && data.totalSteps <= 200 &&
+               data.baseServings is number && data.baseServings > 0 && data.baseServings <= 200 &&
+               data.adjustedServings is number && data.adjustedServings > 0 && data.adjustedServings <= 200 &&
+               data.startedAtEpochMs is int && data.startedAtEpochMs >= 0 &&
+               (!('pausedAtEpochMs' in data) || data.pausedAtEpochMs == null || (data.pausedAtEpochMs is int && data.pausedAtEpochMs >= 0)) &&
+               data.accumulatedPauseMs is int && data.accumulatedPauseMs >= 0 &&
+               (!('completedAtEpochMs' in data) || data.completedAtEpochMs == null || (data.completedAtEpochMs is int && data.completedAtEpochMs >= 0)) &&
+               data.preparedIngredientIds is list && data.preparedIngredientIds.size() <= 150 &&
+               data.unavailableIngredientIds is list && data.unavailableIngredientIds.size() <= 150 &&
+               data.ingredientOverridesJson is string && data.ingredientOverridesJson.size() <= 24000 &&
+               data.notesSummary is string && data.notesSummary.size() <= 2000 &&
+               data.revision is int && data.revision >= 1 && data.revision <= 10000000 &&
+               data.deviceId is string && data.deviceId.size() <= 128;
+      }
+
+      function isValidCookingTimer(data, sid) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.sessionId is string && data.sessionId == sid &&
+               data.userId is string && isValidId(data.userId) &&
+               data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+               (!('stepNumber' in data) || data.stepNumber == null || (data.stepNumber is int && data.stepNumber >= 1 && data.stepNumber <= 200)) &&
+               data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 86400 &&
+               data.remainingSecondsAtPause is int && data.remainingSecondsAtPause >= 0 && data.remainingSecondsAtPause <= 86400 &&
+               (!('startedAtEpochMs' in data) || data.startedAtEpochMs == null || (data.startedAtEpochMs is int && data.startedAtEpochMs >= 0)) &&
+               (!('targetEndEpochMs' in data) || data.targetEndEpochMs == null || (data.targetEndEpochMs is int && data.targetEndEpochMs >= 0)) &&
+               data.status is string && data.status in ['running', 'paused', 'completed', 'cancelled'] &&
+               data.soundEnabled is bool &&
+               (!('notifiedAtEpochMs' in data) || data.notifiedAtEpochMs == null || (data.notifiedAtEpochMs is int && data.notifiedAtEpochMs >= 0));
+      }
+
+      function isValidCookingSessionNote(data, sid) {
+        return data.familyId is string && data.familyId == familyId &&
+               data.sessionId is string && data.sessionId == sid &&
+               data.recipeId is string && isValidId(data.recipeId) &&
+               data.userId is string && isValidId(data.userId) &&
+               data.authorName is string && data.authorName.size() <= 120 &&
+               (!('stepNumber' in data) || data.stepNumber == null || (data.stepNumber is int && data.stepNumber >= 1 && data.stepNumber <= 200)) &&
+               data.noteText is string && data.noteText.size() >= 1 && data.noteText.size() <= 1500 &&
+               data.createdAt is timestamp && data.createdAt <= request.time;
+      }
+
+      match /cookingSessions/{sessionId} {
+        allow get, list: if isMemberOfThisFamily();
+
+        // Any authenticated family member (including Viewer) can start and track their own cooking session
+        allow create: if isValidId(sessionId) &&
+                         isMemberOfThisFamily() &&
+                         incoming().keys().hasAll([
+                           'familyId', 'recipeId', 'recipeTitle', 'recipeVersion', 'userId', 'chefName',
+                           'status', 'currentStepIndex', 'completedStepIndices', 'skippedStepIndices',
+                           'totalSteps', 'baseServings', 'adjustedServings', 'startedAtEpochMs',
+                           'accumulatedPauseMs', 'preparedIngredientIds', 'unavailableIngredientIds',
+                           'ingredientOverridesJson', 'notesSummary', 'revision', 'deviceId',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'familyId', 'recipeId', 'recipeTitle', 'recipeVersion', 'userId', 'chefName',
+                           'status', 'currentStepIndex', 'completedStepIndices', 'skippedStepIndices',
+                           'totalSteps', 'baseServings', 'adjustedServings', 'startedAtEpochMs',
+                           'pausedAtEpochMs', 'accumulatedPauseMs', 'completedAtEpochMs',
+                           'preparedIngredientIds', 'unavailableIngredientIds',
+                           'ingredientOverridesJson', 'notesSummary', 'revision', 'deviceId',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidCookingSession(incoming()) &&
+                         isValidCreateTimestamps(incoming());
+
+        // Strict monotonic revision guard prevents stale multi-device overwrites
+        allow update: if isValidId(sessionId) &&
+                         isMemberOfThisFamily() &&
+                         existing().userId == request.auth.uid &&
+                         isValidCookingSession(incoming()) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().recipeId == existing().recipeId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().revision >= existing().revision &&
+                         isValidUpdateTimestamp(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'recipeTitle', 'recipeVersion', 'chefName', 'status', 'currentStepIndex',
+                           'completedStepIndices', 'skippedStepIndices', 'totalSteps',
+                           'baseServings', 'adjustedServings', 'startedAtEpochMs',
+                           'pausedAtEpochMs', 'accumulatedPauseMs', 'completedAtEpochMs',
+                           'preparedIngredientIds', 'unavailableIngredientIds',
+                           'ingredientOverridesJson', 'notesSummary', 'revision', 'deviceId', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(sessionId) &&
+                         isMemberOfThisFamily() &&
+                         (existing().userId == request.auth.uid || isOwnerOfThisFamily());
+
+        // Timestamp-accurate Cooking Timers under a Cooking Session
+        match /timers/{timerId} {
+          allow get, list: if isValidId(sessionId) && isMemberOfThisFamily();
+
+          allow create: if isValidId(sessionId) &&
+                           isValidId(timerId) &&
+                           isMemberOfThisFamily() &&
+                           incoming().keys().hasAll([
+                             'familyId', 'sessionId', 'userId', 'label', 'durationSeconds',
+                             'remainingSecondsAtPause', 'status', 'soundEnabled', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'familyId', 'sessionId', 'userId', 'label', 'stepNumber',
+                             'durationSeconds', 'remainingSecondsAtPause', 'startedAtEpochMs',
+                             'targetEndEpochMs', 'status', 'soundEnabled', 'notifiedAtEpochMs',
+                             'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().userId == request.auth.uid &&
+                           exists(/databases/$(database)/documents/families/$(familyId)/cookingSessions/$(sessionId)) &&
+                           get(/databases/$(database)/documents/families/$(familyId)/cookingSessions/$(sessionId)).data.userId == request.auth.uid &&
+                           isValidCookingTimer(incoming(), sessionId) &&
+                           isValidCreateTimestamps(incoming());
+
+          allow update: if isValidId(sessionId) &&
+                           isValidId(timerId) &&
+                           isMemberOfThisFamily() &&
+                           existing().userId == request.auth.uid &&
+                           isValidCookingTimer(incoming(), sessionId) &&
+                           incoming().familyId == existing().familyId &&
+                           incoming().sessionId == existing().sessionId &&
+                           incoming().userId == existing().userId &&
+                           incoming().createdAt == existing().createdAt &&
+                           isValidUpdateTimestamp(incoming()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'label', 'stepNumber', 'durationSeconds', 'remainingSecondsAtPause',
+                             'startedAtEpochMs', 'targetEndEpochMs', 'status', 'soundEnabled',
+                             'notifiedAtEpochMs', 'updatedAt'
+                           ]);
+
+          allow delete: if isValidId(sessionId) &&
+                           isValidId(timerId) &&
+                           isMemberOfThisFamily() &&
+                           (existing().userId == request.auth.uid || isOwnerOfThisFamily());
+        }
+
+        // Append-only Cooking Session Notes
+        match /notes/{noteId} {
+          allow get, list: if isValidId(sessionId) && isMemberOfThisFamily();
+
+          allow create: if isValidId(sessionId) &&
+                           isValidId(noteId) &&
+                           isMemberOfThisFamily() &&
+                           incoming().keys().hasAll([
+                             'familyId', 'sessionId', 'recipeId', 'userId', 'authorName', 'noteText', 'createdAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'familyId', 'sessionId', 'recipeId', 'userId', 'authorName', 'stepNumber', 'noteText', 'createdAt'
+                           ]) &&
+                           incoming().userId == request.auth.uid &&
+                           exists(/databases/$(database)/documents/families/$(familyId)/cookingSessions/$(sessionId)) &&
+                           get(/databases/$(database)/documents/families/$(familyId)/cookingSessions/$(sessionId)).data.userId == request.auth.uid &&
+                           isValidCookingSessionNote(incoming(), sessionId);
+
+          allow update: if false;
+
+          allow delete: if isValidId(sessionId) &&
+                           isValidId(noteId) &&
+                           isMemberOfThisFamily() &&
+                           (existing().userId == request.auth.uid || isOwnerOfThisFamily());
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Collection: /invitations/{inviteId} (Single-Use Expiring Hashed Invites)
+    // -------------------------------------------------------------------------
+    match /invitations/{inviteId} {
+      // Owner/inviter can read; targeted verified email invitee can read;
+      // possession of secret code hash ID allows single-doc get ONLY while pending & unexpired
+      allow get: if isSignedIn() &&
+                    isValidId(inviteId) && (
+                      existing().ownerId == request.auth.uid ||
+                      existing().invitedByUid == request.auth.uid ||
+                      (existing().inviteeEmail != '' && hasVerifiedEmail(existing().inviteeEmail)) ||
+                      (existing().inviteeEmail == '' && existing().status == 'pending' && existing().expiresAt > request.time)
+                    );
+
+      // Zero get() inside list: owner lists sent invites; invitee lists verified-email incoming invites
+      allow list: if isSignedIn() && (
+                       existing().ownerId == request.auth.uid ||
+                       (existing().inviteeEmail != '' && hasVerifiedEmail(existing().inviteeEmail))
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       incoming().keys().hasAll(['familyId', 'familyName', 'ownerId', 'invitedByUid', 'invitedByName', 'inviteeEmail', 'role', 'tokenHash', 'inviteCode', 'status', 'expiresAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['familyId', 'familyName', 'ownerId', 'invitedByUid', 'invitedByName', 'inviteeEmail', 'role', 'tokenHash', 'inviteCode', 'status', 'expiresAt', 'createdAt', 'updatedAt']) &&
+                       isValidInvitation(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().invitedByUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().role in ['editor', 'viewer'] &&
+                       incoming().expiresAt > request.time &&
+                       isValidCreateTimestamps(incoming()) &&
+                       exists(/databases/$(database)/documents/families/$(incoming().familyId)) &&
+                       get(/databases/$(database)/documents/families/$(incoming().familyId)).data.ownerId == request.auth.uid;
+
+      // Terminal State Lock: only pending invitations can transition to accepted, rejected, or revoked
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidInvitation(incoming()) &&
+                       existing().status == 'pending' &&
+                       incoming().familyId == existing().familyId &&
+                       incoming().familyName == existing().familyName &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().invitedByUid == existing().invitedByUid &&
+                       incoming().invitedByName == existing().invitedByName &&
+                       incoming().inviteeEmail == existing().inviteeEmail &&
+                       incoming().role == existing().role &&
+                       incoming().tokenHash == existing().tokenHash &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().expiresAt == existing().expiresAt &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUpdateTimestamp(incoming()) && (
+                         // Action 1: Owner revokes pending invite
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().status == 'revoked' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Action 2: Invitee accepts unexpired invite (single-use)
+                         (
+                           existing().expiresAt > request.time &&
+                           (
+                             existing().inviteeEmail == '' ||
+                             hasVerifiedEmail(existing().inviteeEmail)
+                           ) &&
+                           incoming().status == 'accepted' &&
+                           incoming().acceptedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+                         ) ||
+                         // Action 3: Invitee rejects pending invite
+                         (
+                           (
+                             existing().inviteeEmail == '' ||
+                             hasVerifiedEmail(existing().inviteeEmail)
+                           ) &&
+                           incoming().status == 'rejected' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+  }
+}
