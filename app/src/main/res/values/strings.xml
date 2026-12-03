@@ -1,13 +1,5 @@
 <resources>
     <string name="app_name">Family Feast</string>
-    <string name="auth_headline">Cook together.\nKeep every family recipe alive.</string>
-    <string name="auth_subtitle">Create shared family kitchens, invite loved ones with role-based permissions, and switch workspaces effortlessly.</string>
-    <string name="auth_sign_in_google">Continue with Google</string>
-    <string name="auth_continue_guest">Continue as Guest</string>
-    <string name="auth_guest_hint">Explore locally on this device. Sign in to sync with family.</string>
-    <string name="auth_recovery_help">Google Account Recovery</string>
-    <string name="auth_recovery_title">Google Account Security &amp; Recovery</string>
-    <string name="auth_recovery_body">If you use Continue with Google, recover your password through Google Account Recovery. Then return here and tap Continue with Google.</string>
     <string name="nav_home">Home</string>
     <string name="nav_members">Members</string>
     <string name="nav_settings">Settings</string>

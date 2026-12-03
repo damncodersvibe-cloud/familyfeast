@@ -48,7 +48,7 @@ class FamilyWorkspaceRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Please sign in with Google to continue.")
+            ?: throw IllegalStateException("Please sign in to continue.")
     }
 
     private fun currentDisplayName(): String {

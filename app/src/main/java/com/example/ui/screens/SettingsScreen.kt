@@ -388,7 +388,7 @@ fun SettingsScreen(
                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isGuestMode) "Exit Guest Mode" else "Sign Out",
+                    text = if (isGuestMode) "Exit Guest Mode" else "Logout",
                     fontWeight = FontWeight.Bold,
                 )
             }

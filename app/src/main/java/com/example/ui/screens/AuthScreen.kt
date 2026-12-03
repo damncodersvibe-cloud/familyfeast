@@ -1,457 +1,587 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.example.R
-import com.example.ui.components.AtmosphericHeaderBackground
-import com.example.ui.components.ErrorBanner
-import com.example.ui.components.PrimaryCoralButton
-import com.example.ui.theme.FamilyFeastThemeTokens
+import com.example.data.auth.findActivity
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+private enum class AuthPage { Welcome, Login, Register, Reset }
+
 @Composable
 fun AuthScreen(
-    isCheckingAutoSignIn: Boolean,
     isSigningIn: Boolean,
     errorMessage: String?,
     onDismissError: () -> Unit,
     onSignInWithGoogleClick: () -> Unit,
     onContinueAsGuestClick: () -> Unit = {},
-    onEmailSignIn: (String, String) -> Unit = { _, _ -> },
-    onCreateAccount: (String, String) -> Unit = { _, _ -> },
+    onEmailSignIn: (email: String, password: String, rememberMe: Boolean) -> Unit = { _, _, _ -> },
+    onCreateAccount: (name: String, email: String, password: String) -> Unit = { _, _, _ -> },
     onResetPassword: (String) -> Unit = {},
     resetNotice: String? = null,
+    onSignInWithApple: (() -> Unit)? = null,
+    googleAvailable: Boolean = true,
 ) {
-    var showRecoverySheet by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val extended = FamilyFeastThemeTokens.extended
-    var page by rememberSaveable { mutableStateOf(EmailAuthPage.SignIn) }
+    var page by rememberSaveable { mutableStateOf(AuthPage.Welcome) }
+    var registrationBack by rememberSaveable { mutableStateOf(AuthPage.Welcome) }
     var email by rememberSaveable { mutableStateOf("") }
-    val busy = isCheckingAutoSignIn || isSigningIn
+    val focus = LocalFocusManager.current
 
-    if (page != EmailAuthPage.SignIn) {
-        val backToSignIn = {
-            onDismissError()
-            page = EmailAuthPage.SignIn
-        }
-        BackHandler { if (!busy) backToSignIn() }
-        AccountPage(page.title) {
-            ErrorBanner(message = errorMessage, onDismiss = onDismissError)
-            if (page == EmailAuthPage.Reset) {
-                Text("Enter the email address you use for FamilyFeast.")
-            }
-            if (page == EmailAuthPage.Reset && resetNotice != null) {
-                Text(resetNotice)
-            } else {
-                EmailAuthForm(page, email, { email = it }, busy) { address, password ->
-                    if (page == EmailAuthPage.Register) onCreateAccount(address, password)
-                    else onResetPassword(address)
-                }
-            }
-            TextButton(onClick = backToSignIn, enabled = !busy) { Text("Back to sign in") }
-        }
-        return
+    fun goTo(destination: AuthPage) {
+        if (isSigningIn) return
+        focus.clearFocus()
+        onDismissError()
+        if (destination == AuthPage.Register) registrationBack = page
+        page = destination
     }
 
-    AtmosphericHeaderBackground(modifier = Modifier.fillMaxSize()) {
-        Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    // Brand pill badge
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, extended.aiAccent.copy(alpha = 0.55f)),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(extended.limeAccent),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
+    fun back() = goTo(when (page) {
+        AuthPage.Reset -> AuthPage.Login
+        AuthPage.Register -> registrationBack
+        else -> AuthPage.Welcome
+    })
 
-                    Spacer(Modifier.height(22.dp))
+    LightAuthSystemBars()
+    BackHandler(enabled = page != AuthPage.Welcome || isSigningIn) { back() }
 
-                    // Editorial Hero Illustration Frame
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        border = BorderStroke(1.dp, extended.aiAccent.copy(alpha = 0.45f)),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(248.dp),
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_family_kitchen_hero),
-                                contentDescription = "Family Feast shared kitchen illustration",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.55f),
-                                            )
-                                        )
-                                    )
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = extended.limeAccent,
-                                contentColor = extended.onLimeAccent,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(14.dp),
-                            ) {
-                                Text(
-                                    text = "SHARED FAMILY COOKBOOK",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(24.dp))
-
-                    Text(
-                        text = stringResource(R.string.auth_headline),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Text(
-                        text = stringResource(R.string.auth_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AuthFeatureChip(icon = Icons.Rounded.Groups, label = "Multi-Family")
-                        AuthFeatureChip(icon = Icons.Rounded.Shield, label = "Owner / Editor / Viewer")
-                        AuthFeatureChip(icon = Icons.Rounded.Sync, label = "Cloud Sync")
-                    }
-                }
-
-                Spacer(Modifier.height(28.dp))
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ErrorBanner(
-                        message = errorMessage,
-                        onDismiss = onDismissError,
-                    )
-
-                    if (isCheckingAutoSignIn) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(16.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = extended.aiAccent,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = "Checking your saved session...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    if (isSigningIn) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    EmailAuthForm(EmailAuthPage.SignIn, email, { email = it }, busy, onEmailSignIn)
-                    TextButton(
-                        onClick = { onDismissError(); page = EmailAuthPage.Reset },
-                        enabled = !busy,
-                    ) { Text("Forgot password?") }
-                    TextButton(
-                        onClick = { onDismissError(); page = EmailAuthPage.Register },
-                        enabled = !busy,
-                    ) { Text("Create account") }
-
-                    PrimaryCoralButton(
-                        text = stringResource(R.string.auth_sign_in_google),
-                        onClick = onSignInWithGoogleClick,
-                        enabled = !isCheckingAutoSignIn && !isSigningIn,
-                        icon = Icons.AutoMirrored.Rounded.Login,
-                        tag = "google_sign_in_button",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    OutlinedButton(
-                        onClick = onContinueAsGuestClick,
-                        enabled = !isCheckingAutoSignIn && !isSigningIn,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, extended.aiAccent.copy(alpha = 0.65f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("continue_as_guest_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PersonOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.auth_continue_guest),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.auth_guest_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                    )
-
-                    TextButton(
-                        onClick = { showRecoverySheet = true },
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .minimumInteractiveComponentSize()
-                            .testTag("recovery_help_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.HelpOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.auth_recovery_help),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showRecoverySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showRecoverySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.auth_recovery_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "account page",
+    ) { active ->
+        AuthFrame(welcome = active == AuthPage.Welcome) {
+            when (active) {
+                AuthPage.Welcome -> Welcome(
+                    onGetStarted = { goTo(AuthPage.Register) },
+                    onLogin = { goTo(AuthPage.Login) },
+                    enabled = !isSigningIn,
                 )
-                Text(
-                    text = stringResource(R.string.auth_recovery_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                AuthPage.Login, AuthPage.Register -> CredentialsPage(
+                    registering = active == AuthPage.Register,
+                    email = email,
+                    onEmailChange = { email = it },
+                    busy = isSigningIn,
+                    serverError = errorMessage,
+                    onClearError = onDismissError,
+                    onSubmitLogin = onEmailSignIn,
+                    onSubmitRegistration = onCreateAccount,
+                    onBack = ::back,
+                    onReset = { goTo(AuthPage.Reset) },
+                    onSwitchPage = { goTo(if (active == AuthPage.Register) AuthPage.Login else AuthPage.Register) },
+                    onGoogle = onSignInWithGoogleClick.takeIf { googleAvailable },
+                    onApple = onSignInWithApple,
+                    onGuest = onContinueAsGuestClick,
                 )
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://accounts.google.com/signin/recovery")
-                            )
-                            context.startActivity(intent)
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("open_google_recovery_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open Google Account Recovery")
-                }
-                TextButton(
-                    onClick = { showRecoverySheet = false },
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .minimumInteractiveComponentSize(),
-                ) {
-                    Text("Close")
-                }
+
+                AuthPage.Reset -> ResetPage(
+                    email = email,
+                    onEmailChange = { email = it },
+                    busy = isSigningIn,
+                    error = errorMessage,
+                    notice = resetNotice,
+                    onClearError = onDismissError,
+                    onSubmit = onResetPassword,
+                    onBack = ::back,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AuthFeatureChip(
-    icon: ImageVector,
-    label: String,
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+private fun Welcome(onGetStarted: () -> Unit, onLogin: () -> Unit, enabled: Boolean) {
+    var foodVisible by remember { mutableStateOf(false) }
+    val foodOffset by animateDpAsState(if (foodVisible) 0.dp else 10.dp, label = "welcome artwork")
+    LaunchedEffect(Unit) { foodVisible = true }
+
+    FeastWordmark(large = true)
+    Spacer(Modifier.height(16.dp))
+    Text("Cook • Share • Enjoy", fontWeight = FontWeight.Bold, color = AuthColors.DeepPurple)
+    Spacer(Modifier.height(19.dp))
+    AuthHeading(
+        title = "Delicious Recipes\nfor Every Family!",
+        subtitle = "Discover tasty recipes, create your own and make cooking fun together!",
+        large = true,
+    )
+    Spacer(Modifier.height(10.dp))
+    Box(
+        modifier = Modifier.widthIn(max = 385.dp).fillMaxWidth().aspectRatio(1.72f),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        Box(
+            Modifier.fillMaxWidth(.96f).aspectRatio(2.45f).rotate(-12f)
+                .clip(CircleShape)
+                .background(
+                    Brush.horizontalGradient(listOf(Color(0xFFE483FF), AuthColors.Purple, Color(0xFFB92BFA))),
+                ),
+        )
+        Image(
+            painter = painterResource(R.drawable.auth_pasta_hero),
+            contentDescription = "Tomato and basil spaghetti",
+            modifier = Modifier.fillMaxWidth().offset(y = foodOffset),
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    AuthButton("Get Started", onGetStarted, enabled = enabled, modifier = Modifier.testTag("get_started_button"))
+    AuthTextLink("Already have an account?  Login", onLogin, enabled, tag = "welcome_login", accent = "Login")
+}
+
+@Composable
+private fun CredentialsPage(
+    registering: Boolean,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    busy: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
+    onSubmitLogin: (String, String, Boolean) -> Unit,
+    onSubmitRegistration: (String, String, String) -> Unit,
+    onBack: () -> Unit,
+    onReset: () -> Unit,
+    onSwitchPage: () -> Unit,
+    onGoogle: (() -> Unit)?,
+    onApple: (() -> Unit)?,
+    onGuest: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var rememberMe by rememberSaveable { mutableStateOf(true) }
+    var validation by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+
+    fun clearError() {
+        validation = null
+        onClearError()
+    }
+
+    AuthFormHeader(
+        title = if (registering) "Create Account" else "Welcome Back!",
+        subtitle = if (registering) "Join our foodie community!" else "Sign in to continue your recipe journey.",
+        onBack = onBack,
+        enabled = !busy,
+    )
+    Spacer(Modifier.height(11.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+        if (registering) {
+            AuthInput("Full Name", name, Icons.Rounded.PersonOutline, enabled = !busy) {
+                name = it.take(80)
+                clearError()
+            }
+        }
+        AuthInput("Email Address", email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
+            onEmailChange(it)
+            clearError()
+        }
+        AuthInput("Password", password, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
+            password = it
+            clearError()
+        }
+        if (registering) {
+            AuthInput("Confirm Password", confirmation, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
+                confirmation = it
+                clearError()
+            }
+            if (password.isNotEmpty()) PasswordStrength(password)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .toggleable(rememberMe, enabled = !busy, role = Role.Checkbox) { rememberMe = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(
+                        checked = rememberMe,
+                        onCheckedChange = null,
+                        enabled = !busy,
+                        colors = CheckboxDefaults.colors(checkedColor = AuthColors.Purple, uncheckedColor = AuthColors.Muted),
+                    )
+                    Text("Remember Me", fontSize = 13.sp)
+                }
+                AuthTextLink("Forgot Password?", onReset, !busy)
+            }
+        }
+        AuthMessage(validation ?: serverError)
+        AuthButton(
+            label = if (registering) "Create Account" else "Login",
+            onClick = {
+                val address = email.trim()
+                val fullName = name.trim()
+                validation = when {
+                    registering && fullName.isEmpty() -> "Enter your full name."
+                    !isAuthEmail(address) -> "Enter a valid email address."
+                    password.isEmpty() -> "Enter your password."
+                    registering && password.length < 6 -> "Use at least 6 characters."
+                    registering && password != confirmation -> "The passwords must match."
+                    else -> null
+                }
+                if (validation == null) {
+                    focus.clearFocus()
+                    if (registering) onSubmitRegistration(fullName, address, password)
+                    else onSubmitLogin(address, password, rememberMe)
+                }
+            },
+            pink = registering,
+            busy = busy,
+            modifier = Modifier.testTag(if (registering) "register_submit" else "login_submit"),
+        )
+        SocialSignIn(onGoogle, onApple, busy)
+    }
+    AuthTextLink(
+        if (registering) "Already have an account?  Login" else "Don’t have an account?  Create Account",
+        onSwitchPage,
+        !busy,
+        tag = if (registering) "register_login" else "login_register",
+        accent = if (registering) "Login" else "Create Account",
+        accentColor = if (registering) AuthColors.Purple else AuthColors.PinkButton,
+    )
+    if (!registering) {
+        AuthTextLink("Continue as Guest", onGuest, !busy, tag = "continue_as_guest_button")
+    }
+}
+
+@Composable
+private fun ResetPage(
+    email: String,
+    onEmailChange: (String) -> Unit,
+    busy: Boolean,
+    error: String?,
+    notice: String?,
+    onClearError: () -> Unit,
+    onSubmit: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var validation by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    AuthFormHeader(
+        title = "Forgot Password?",
+        subtitle = "No worries! We'll help you reset it.",
+        onBack = onBack,
+        enabled = !busy,
+        extra = { MailIllustration() },
+    )
+    Spacer(Modifier.height(16.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        if (notice == null) {
+            AuthInput("Email Address", email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
+                onEmailChange(it)
+                validation = null
+                onClearError()
+            }
+            AuthMessage(validation ?: error)
+            AuthButton("Send Reset Link", onClick = {
+                val address = email.trim()
+                if (isAuthEmail(address)) {
+                    focus.clearFocus()
+                    onSubmit(address)
+                } else {
+                    validation = "Enter a valid email address."
+                }
+            }, busy = busy)
+        } else {
+            AuthMessage(notice, error = false)
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    AuthTextLink("Back to Login", onBack, !busy)
+}
+
+@Composable
+internal fun AuthFormHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    enabled: Boolean = true,
+    extra: @Composable () -> Unit = {},
+) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 92.dp)) {
+        IconButton(
+            onClick = onBack,
+            enabled = enabled,
+            modifier = Modifier.align(Alignment.TopStart).offset(x = (-10).dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = FamilyFeastThemeTokens.extended.aiAccent,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-            )
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = AuthColors.DeepPurple)
+        }
+        Box(modifier = Modifier.align(Alignment.Center)) { FeastWordmark() }
+    }
+    extra()
+    AuthHeading(title, subtitle)
+}
+
+@Composable
+internal fun MailIllustration() {
+    Box(
+        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp).size(68.dp, 54.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.Email,
+            contentDescription = null,
+            tint = AuthColors.Orange,
+            modifier = Modifier.size(58.dp).rotate(-13f),
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(25.dp).background(AuthColors.PinkButton, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun AuthInput(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    type: KeyboardType = KeyboardType.Text,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+) {
+    val protected = type == KeyboardType.Password
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, fontSize = 14.sp, color = AuthColors.Muted) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (protected) {
+            {
+                IconButton(onClick = { visible = !visible }, enabled = enabled) {
+                    Icon(
+                        if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (visible) "Hide $label" else "Show $label",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else null,
+        enabled = enabled,
+        shape = CircleShape,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (protected && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AuthColors.Purple,
+            unfocusedBorderColor = AuthColors.Line,
+            focusedLabelColor = AuthColors.Purple,
+            unfocusedLabelColor = AuthColors.Muted,
+            focusedLeadingIconColor = AuthColors.Purple,
+            unfocusedLeadingIconColor = AuthColors.DeepPurple,
+            focusedTrailingIconColor = AuthColors.Purple,
+            unfocusedTrailingIconColor = AuthColors.Muted,
+            focusedContainerColor = AuthColors.White,
+            unfocusedContainerColor = AuthColors.White.copy(alpha = .94f),
+            focusedTextColor = AuthColors.Ink,
+            unfocusedTextColor = AuthColors.Ink,
+            cursorColor = AuthColors.Purple,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun PasswordStrength(password: String) {
+    val categories = listOf(
+        password.any { it.isLowerCase() },
+        password.any { it.isUpperCase() },
+        password.any { it.isDigit() },
+        password.any { !it.isLetterOrDigit() },
+    ).count { it }
+    val strength = when {
+        password.length >= 12 && categories >= 3 -> 3
+        password.length >= 8 && categories >= 2 -> 2
+        else -> 1
+    }
+    val label = listOf("Weak", "Fair", "Strong")[strength - 1]
+    val color = listOf(AuthColors.Error, AuthColors.DeepPurple, AuthColors.Success)[strength - 1]
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
+        Text("Password strength · $label", fontSize = 12.sp, color = color)
+        LinearProgressIndicator(
+            progress = { strength / 3f },
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            color = color,
+            trackColor = AuthColors.Line,
+        )
+    }
+}
+
+@Composable
+private fun SocialSignIn(onGoogle: (() -> Unit)?, onApple: (() -> Unit)?, busy: Boolean) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp, horizontal = 22.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f), color = AuthColors.Line)
+        Text("OR", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        HorizontalDivider(Modifier.weight(1f), color = AuthColors.Line)
+    }
+    ProviderButton("Google", onGoogle, busy, "google_sign_in_button") { GoogleMark() }
+    ProviderButton("Apple", onApple, busy, "apple_sign_in_button") {
+        Icon(painterResource(R.drawable.auth_apple_mark), contentDescription = null, modifier = Modifier.size(19.dp))
+    }
+    if (onApple == null || onGoogle == null) {
+        val provider = when {
+            onApple == null && onGoogle == null -> "Google and Apple sign-in are"
+            onApple == null -> "Apple sign-in is"
+            else -> "Google sign-in is"
+        }
+        Text("$provider unavailable in this build.", color = AuthColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ProviderButton(
+    provider: String,
+    action: (() -> Unit)?,
+    busy: Boolean,
+    tag: String,
+    icon: @Composable () -> Unit,
+) {
+    OutlinedButton(
+        onClick = { action?.invoke() },
+        enabled = action != null && !busy,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, AuthColors.Line),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = AuthColors.White.copy(alpha = .62f),
+            contentColor = AuthColors.Ink,
+            disabledContentColor = AuthColors.Muted,
+        ),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp).testTag(tag),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon()
+            Text("Continue with $provider", fontFamily = AuthFont, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+internal fun AuthTextLink(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    tag: String? = null,
+    accent: String? = null,
+    accentColor: Color = AuthColors.Purple,
+) {
+    val linkColor = if (enabled) accentColor else AuthColors.Muted
+    val text = buildAnnotatedString {
+        if (accent == null) {
+            withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold)) { append(label) }
+        } else {
+            append(label.removeSuffix(accent))
+            withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold)) { append(accent) }
+        }
+    }
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = AuthColors.Purple),
+        modifier = if (tag == null) Modifier else Modifier.testTag(tag),
+    ) {
+        Text(text, fontFamily = AuthFont, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+private fun isAuthEmail(address: String): Boolean =
+    address.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()
+
+@Composable
+internal fun LightAuthSystemBars() {
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousStatus = bars?.isAppearanceLightStatusBars
+        val previousNavigation = bars?.isAppearanceLightNavigationBars
+        bars?.isAppearanceLightStatusBars = true
+        bars?.isAppearanceLightNavigationBars = true
+        onDispose {
+            if (bars != null && previousStatus != null) bars.isAppearanceLightStatusBars = previousStatus
+            if (bars != null && previousNavigation != null) bars.isAppearanceLightNavigationBars = previousNavigation
         }
     }
 }

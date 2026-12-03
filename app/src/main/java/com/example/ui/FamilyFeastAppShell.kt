@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +89,7 @@ import com.example.ui.screens.FamilyFormDialog
 import com.example.ui.screens.FamilyOnboardingScreen
 import com.example.ui.screens.InviteMemberDialog
 import com.example.ui.screens.JoinByCodeDialog
+import com.example.ui.screens.LogoutDialog
 import com.example.ui.screens.MembersAndInvitesScreen
 import com.example.ui.screens.RecipeDashboardScreen
 import com.example.ui.screens.RecipeDetailScreen
@@ -424,7 +426,9 @@ fun FamilyFeastAppShell(
         )
     }
 
-    AtmosphericHeaderBackground(modifier = Modifier.fillMaxSize()) {
+    AtmosphericHeaderBackground(
+        modifier = Modifier.fillMaxSize().blur(if (showSignOutConfirm) 9.dp else 0.dp),
+    ) {
         if (uiState.isBootstrapping) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 CircularProgressIndicator(color = FamilyFeastThemeTokens.extended.aiAccent)
@@ -1057,20 +1061,14 @@ fun FamilyFeastAppShell(
     }
 
     if (showSignOutConfirm) {
-        ConfirmActionDialog(
-            title = if (isGuestMode) "Exit Guest Mode?" else "Sign Out of Family Feast?",
-            body = if (isGuestMode) {
-                "Returning to the login screen will end this temporary local guest session."
-            } else {
-                "Your family workspaces remain safely synced to your Google account when you sign back in."
-            },
-            confirmLabel = if (isGuestMode) "Exit Guest Mode" else "Sign Out",
-            isMutating = uiState.isMutating,
+        LogoutDialog(
+            isGuest = isGuestMode,
+            busy = uiState.isMutating,
             onConfirm = {
                 showSignOutConfirm = false
                 onSignOut()
             },
-            onDismiss = { showSignOutConfirm = false },
+            onCancel = { showSignOutConfirm = false },
         )
     }
 }

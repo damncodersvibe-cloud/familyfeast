@@ -43,9 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +56,6 @@ import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyRole
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorBanner
-import com.example.ui.components.NeonVioletButton
 import com.example.ui.components.PastelPopCard
 import com.example.ui.components.PrimaryCoralButton
 import com.example.ui.components.RoleBadge
@@ -81,141 +78,47 @@ fun FamilyOnboardingScreen(
     onClearMessages: () -> Unit,
     bottomPadding: PaddingValues,
 ) {
-    val extended = FamilyFeastThemeTokens.extended
     val firstName = uiState.profile?.displayName
         ?.trim()
         ?.substringBefore(' ')
         ?.takeIf { it.isNotBlank() } ?: "Chef"
 
-    LazyColumn(
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = 16.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ErrorBanner(message = uiState.errorMessage, onDismiss = onClearMessages)
-                StatusToastBanner(message = uiState.statusBanner, onDismiss = onClearMessages)
-            }
-        }
-
-        item {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, extended.aiAccent.copy(alpha = 0.45f)),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_family_kitchen_hero),
-                        contentDescription = "Welcome to your Family Feast kitchen",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(18.dp),
-                    ) {
-                        Text(
-                            text = "Welcome, $firstName",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = "Create your first family workspace or accept an invitation.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                    }
-                }
-            }
-        }
-
+    LightAuthSystemBars()
+    AuthFrame {
+        FeastWordmark()
+        Spacer(Modifier.height(15.dp))
+        AuthHeading("Welcome, $firstName!", "Create a family kitchen or join one with an invitation.")
+        Spacer(Modifier.height(12.dp))
+        Image(
+            painter = painterResource(R.drawable.auth_pasta_hero),
+            contentDescription = null,
+            modifier = Modifier.height(122.dp).fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        ErrorBanner(message = uiState.errorMessage, onDismiss = onClearMessages)
+        StatusToastBanner(message = uiState.statusBanner, onDismiss = onClearMessages)
         if (uiState.incomingInvitations.isNotEmpty()) {
-            item {
-                IncomingInvitationsPopCard(
-                    invitations = uiState.incomingInvitations,
-                    isMutating = uiState.isMutating,
-                    onAccept = onAcceptInvitation,
-                    onReject = onRejectInvitation,
-                )
-            }
+            IncomingInvitationsPopCard(
+                invitations = uiState.incomingInvitations,
+                isMutating = uiState.isMutating,
+                onAccept = onAcceptInvitation,
+                onReject = onRejectInvitation,
+            )
+            Spacer(Modifier.height(10.dp))
         }
-
-        item {
-            PastelPopCard(
-                containerColor = extended.lavenderCard,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Start a New Family Kitchen",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = InkTextLight,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "You'll start as the workspace Owner and can invite relatives as Editors or Viewers anytime.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkTextLight.copy(alpha = 0.78f),
-                )
-                Spacer(Modifier.height(16.dp))
-                PrimaryCoralButton(
-                    text = "Create Family Workspace",
-                    icon = Icons.Rounded.Add,
-                    onClick = onCreateFamilyClick,
-                    isLoading = uiState.isMutating,
-                    tag = "onboarding_create_family_button",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        item {
-            PastelPopCard(
-                containerColor = extended.honeyCard,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Already Have an Invite Code?",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = InkTextLight,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Enter a 72-hour single-use code shared by a family Owner to join their kitchen.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkTextLight.copy(alpha = 0.78f),
-                )
-                Spacer(Modifier.height(14.dp))
-                NeonVioletButton(
-                    text = "Join with Invite Code",
-                    icon = Icons.Rounded.Key,
-                    onClick = onJoinByCodeClick,
-                    tag = "onboarding_join_code_button",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        AuthButton(
+            label = "Create Family Workspace",
+            onClick = onCreateFamilyClick,
+            busy = uiState.isMutating,
+            modifier = Modifier.testTag("onboarding_create_family_button"),
+        )
+        AuthTextLink(
+            label = "Join with Invite Code",
+            onClick = onJoinByCodeClick,
+            enabled = !uiState.isMutating,
+            tag = "onboarding_join_code_button",
+        )
+        Spacer(Modifier.height(bottomPadding.calculateBottomPadding()))
     }
 }
 

@@ -18,6 +18,11 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    buildConfigField(
+      "boolean",
+      "APPLE_SIGN_IN_ENABLED",
+      (providers.gradleProperty("familyfeast.appleSignIn").orNull == "true").toString(),
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

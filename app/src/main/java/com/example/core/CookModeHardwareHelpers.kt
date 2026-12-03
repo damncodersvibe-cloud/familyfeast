@@ -207,8 +207,13 @@ object CookTimerNotifier {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(context).notify(timerId.hashCode(), notification)
-            true
+            try {
+                NotificationManagerCompat.from(context).notify(timerId.hashCode(), notification)
+                true
+            } catch (_: SecurityException) {
+                // Notification permission can change after the initial check.
+                false
+            }
         }.getOrDefault(false)
     }
 
