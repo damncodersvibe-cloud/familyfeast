@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -66,19 +67,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.PantryItem
 import com.example.core.RecipeEngine
+import com.example.core.SmartKitchenEngine
 import com.example.data.model.CookingSession
 import com.example.data.model.Recipe
 import com.example.data.model.RecipeCollection
+import com.example.data.model.RecipeIngredient
 import com.example.data.model.RecipeMedia
 import com.example.data.model.RecipeStatus
 import com.example.data.model.RecipeVersion
 import com.example.ui.components.ErrorBanner
+import com.example.ui.components.KitchenStatusBadge
 import com.example.ui.components.PastelPopCard
 import com.example.ui.components.PrimaryCoralButton
 import com.example.ui.components.StatusToastBanner
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -109,6 +113,8 @@ fun RecipeDetailScreen(
     resumableSessionForRecipe: CookingSession? = null,
     onResumeCookSession: (() -> Unit)? = null,
     onDismissResumableSession: (() -> Unit)? = null,
+    pantryItems: List<PantryItem> = emptyList(),
+    onAddMissingToShoppingList: ((List<RecipeIngredient>, Double) -> Unit)? = null,
 ) {
     BackHandler { onBack() }
 
@@ -119,6 +125,22 @@ fun RecipeDetailScreen(
     var showCollectionSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var versionPendingRestore by remember { mutableStateOf<RecipeVersion?>(null) }
+
+    val availablePantryNames = remember(pantryItems) {
+        pantryItems
+            .filter { (it.quantity ?: 1.0) > 0.0 }
+            .map { SmartKitchenEngine.normalizeIngredientName(it.name) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+    val missingIngredients = remember(recipe.ingredients, availablePantryNames) {
+        if (availablePantryNames.isEmpty()) emptyList()
+        else recipe.ingredients.filter { ing ->
+            if (ing.name.isBlank()) return@filter false
+            val norm = SmartKitchenEngine.normalizeIngredientName(ing.name)
+            availablePantryNames.none { p -> p == norm || p.contains(norm) || norm.contains(p) }
+        }
+    }
 
     val mediaById = remember(media) { media.associateBy { it.id } }
     val heroDataUri = remember(recipe.coverImageData, media) {
@@ -237,13 +259,13 @@ fun RecipeDetailScreen(
                                 ) {
                                     if (recipe.parsedStatus() == RecipeStatus.DRAFT) {
                                         Surface(
-                                            color = extended.limeAccent,
+                                            color = extended.warningContainer,
                                             shape = RoundedCornerShape(999.dp),
                                         ) {
                                             Text(
                                                 text = "DRAFT",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = extended.onLimeAccent,
+                                                color = extended.onWarningContainer,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             )
@@ -403,6 +425,10 @@ fun RecipeDetailScreen(
                                 IngredientsDetailCard(
                                     recipe = recipe,
                                     targetServings = targetServings,
+                                    availablePantryNames = availablePantryNames,
+                                    onAddMissingToShopping = if (onAddMissingToShoppingList != null && canEdit && missingIngredients.isNotEmpty()) {
+                                        { onAddMissingToShoppingList(missingIngredients, targetServings) }
+                                    } else null,
                                     onServingsChange = { targetServings = it },
                                 )
                             }
@@ -419,6 +445,10 @@ fun RecipeDetailScreen(
                         IngredientsDetailCard(
                             recipe = recipe,
                             targetServings = targetServings,
+                            availablePantryNames = availablePantryNames,
+                            onAddMissingToShopping = if (onAddMissingToShoppingList != null && canEdit && missingIngredients.isNotEmpty()) {
+                                { onAddMissingToShoppingList(missingIngredients, targetServings) }
+                            } else null,
                             onServingsChange = { targetServings = it },
                         )
                     }
@@ -436,14 +466,14 @@ fun RecipeDetailScreen(
                                     Text(
                                         text = "FAMILY STORY",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = InkTextLight.copy(alpha = 0.7f),
+                                        color = extended.onWarningContainer,
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = recipe.familyStory,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = InkTextLight,
+                                        color = extended.onWarningContainer,
                                     )
                                 }
                             }
@@ -686,6 +716,8 @@ private fun MetaPill(text: String) {
 private fun IngredientsDetailCard(
     recipe: Recipe,
     targetServings: Double,
+    availablePantryNames: Set<String> = emptySet(),
+    onAddMissingToShopping: (() -> Unit)? = null,
     onServingsChange: (Double) -> Unit,
 ) {
     val extended = FamilyFeastThemeTokens.extended
@@ -723,13 +755,13 @@ private fun IngredientsDetailCard(
                         Icon(Icons.Rounded.Remove, contentDescription = "Decrease servings")
                     }
                     Surface(
-                        color = extended.lavenderCard,
+                        color = extended.secondarySurface,
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(
                             text = "${RecipeEngine.formatCulinaryQuantity(targetServings)} serv",
                             style = MaterialTheme.typography.labelLarge,
-                            color = InkTextLight,
+                            color = extended.onSecondarySurface,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,
@@ -779,8 +811,12 @@ private fun IngredientsDetailCard(
                         val scaledQty = RecipeEngine.scaleQuantity(ing.quantity, recipe.servings, targetServings)
                         val qtyStr = RecipeEngine.formatCulinaryQuantity(scaledQty)
                         val measure = listOf(qtyStr, ing.unit.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                        val inPantry = availablePantryNames.isNotEmpty() && ing.name.isNotBlank() && run {
+                            val norm = SmartKitchenEngine.normalizeIngredientName(ing.name)
+                            availablePantryNames.any { p -> p == norm || p.contains(norm) || norm.contains(p) }
+                        }
                         Row(
-                            verticalAlignment = Alignment.Top,
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -807,7 +843,29 @@ private fun IngredientsDetailCard(
                                     )
                                 }
                             }
+                            if (availablePantryNames.isNotEmpty() && ing.name.isNotBlank()) {
+                                KitchenStatusBadge(
+                                    text = if (inPantry) "In Pantry" else "Missing",
+                                    icon = if (inPantry) Icons.Rounded.CheckCircleOutline else Icons.Rounded.ShoppingCart,
+                                    containerColor = if (inPantry) extended.successContainer else extended.warningContainer,
+                                    contentColor = if (inPantry) extended.onSuccessContainer else extended.onWarningContainer,
+                                )
+                            }
                         }
+                    }
+                }
+                if (onAddMissingToShopping != null) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = onAddMissingToShopping,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("add_missing_ingredients_button"),
+                    ) {
+                        Icon(Icons.Rounded.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add Missing Ingredients to Shopping List")
                     }
                 }
             }
@@ -877,7 +935,7 @@ private fun InstructionsDetailCard(
                             if (step.durationMinutes != null && step.durationMinutes > 0) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = extended.limeCard,
+                                    color = extended.successContainer,
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -886,14 +944,14 @@ private fun InstructionsDetailCard(
                                         Icon(
                                             Icons.Rounded.Timer,
                                             contentDescription = null,
-                                            tint = InkTextLight,
+                                            tint = extended.onSuccessContainer,
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = "${step.durationMinutes} min",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = InkTextLight,
+                                            color = extended.onSuccessContainer,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }

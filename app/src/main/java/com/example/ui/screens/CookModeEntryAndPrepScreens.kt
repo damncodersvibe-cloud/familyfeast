@@ -72,7 +72,6 @@ import com.example.ui.components.PastelPopCard
 import com.example.ui.components.PrimaryCoralButton
 import com.example.ui.components.StatusToastBanner
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.CookModeUiState
 import kotlin.math.abs
 
@@ -233,7 +232,7 @@ fun CookModeEntryScreen(
                         Text(
                             text = "PREPARATION REQUIREMENTS",
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkTextLight.copy(alpha = 0.72f),
+                            color = extended.onWarningContainer,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -241,7 +240,7 @@ fun CookModeEntryScreen(
                             Text(
                                 text = "• $req",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = InkTextLight,
+                                color = extended.onWarningContainer,
                             )
                             Spacer(Modifier.height(4.dp))
                         }

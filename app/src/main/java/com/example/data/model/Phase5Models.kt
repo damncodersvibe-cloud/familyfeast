@@ -68,6 +68,36 @@ object GroceryCategories {
     )
 }
 
+object PantryCategories {
+    val defaults = listOf(
+        "Fruits",
+        "Vegetables",
+        "Grains and cereals",
+        "Dairy",
+        "Protein",
+        "Spices",
+        "Oils and sauces",
+        "Frozen food",
+        "Other",
+    )
+
+    fun matches(itemCategory: String, selectedCategory: String): Boolean {
+        val item = itemCategory.trim().lowercase()
+        val sel = selectedCategory.trim().lowercase()
+        if (item == sel) return true
+        return when (sel) {
+            "fruits", "vegetables" -> item == "produce"
+            "grains and cereals" -> item == "grains & pulses" || item == "pantry" || item == "bakery & snacks"
+            "dairy" -> item == "dairy & eggs"
+            "protein" -> item == "protein & meat"
+            "spices", "oils and sauces" -> item == "spices & condiments"
+            "frozen food" -> item == "frozen"
+            "other" -> item == "beverages" || item == "pantry" || item == "other"
+            else -> false
+        }
+    }
+}
+
 enum class ExpiryStatus(val wireValue: String, val label: String) {
     FRESH("fresh", "Fresh"),
     EXPIRING_SOON("expiring_soon", "Expiring Soon"),

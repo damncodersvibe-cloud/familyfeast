@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -46,7 +43,6 @@ import com.example.core.RecipeEngine
 import com.example.data.model.Recipe
 import com.example.data.model.RecipeStatus
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 
 fun categoryEmoji(category: String): String = when (category.lowercase()) {
     "breakfast" -> "🥞"
@@ -83,24 +79,17 @@ fun RecipePhotoBox(
     } else {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = modifier.background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        extended.lavenderCard.copy(alpha = 0.85f),
-                        extended.honeyCard.copy(alpha = 0.9f),
-                    )
-                )
-            ),
+            modifier = modifier.background(extended.secondarySurface),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text = categoryEmoji(category), fontSize = 34.sp)
+                Text(text = categoryEmoji(category), fontSize = 32.sp)
                 if (category.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = category,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkTextLight.copy(alpha = 0.72f),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -118,17 +107,12 @@ fun RecipeGridCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = FamilyFeastThemeTokens.extended
-    val cardTone = when (accentIndex % 3) {
-        0 -> extended.lavenderCard
-        1 -> extended.limeCard
-        else -> extended.honeyCard
-    }
-
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = cardTone,
-        contentColor = InkTextLight,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .fillMaxWidth()
             .testTag("recipe_card_${recipe.id}"),
@@ -139,7 +123,7 @@ fun RecipeGridCard(
                     .fillMaxWidth()
                     .height(132.dp)
                     .padding(8.dp)
-                    .clip(RoundedCornerShape(18.dp)),
+                    .clip(RoundedCornerShape(12.dp)),
             ) {
                 RecipePhotoBox(
                     dataUri = recipe.coverImageData,
@@ -149,8 +133,9 @@ fun RecipeGridCard(
                 )
                 if (recipe.parsedStatus() == RecipeStatus.DRAFT) {
                     Surface(
-                        color = Color(0xFF141218).copy(alpha = 0.86f),
+                        color = extended.warningContainer,
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(8.dp),
@@ -158,7 +143,7 @@ fun RecipeGridCard(
                         Text(
                             text = "DRAFT",
                             style = MaterialTheme.typography.labelSmall,
-                            color = extended.limeAccent,
+                            color = extended.onWarningContainer,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,
@@ -170,22 +155,22 @@ fun RecipeGridCard(
                     onClick = onToggleFavorite,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(36.dp)
+                        .padding(4.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF141218).copy(alpha = 0.68f))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                         .testTag("fav_toggle_${recipe.id}"),
                 ) {
                     Icon(
                         imageVector = if (isFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = if (isFavorited) "Remove from favourites" else "Add to favourites",
-                        tint = if (isFavorited) MaterialTheme.colorScheme.primary else Color.White,
+                        tint = if (isFavorited) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                // Floating dark-glass time pill anchored cleanly at bottom-start
                 Surface(
-                    color = Color(0xFF141218).copy(alpha = 0.78f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -198,14 +183,14 @@ fun RecipeGridCard(
                         Icon(
                             imageVector = Icons.Rounded.AccessTime,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(12.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = "${recipe.totalMinutes}m",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -219,7 +204,7 @@ fun RecipeGridCard(
                 Text(
                     text = recipe.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkTextLight,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     minLines = 2,
                     maxLines = 2,
@@ -231,8 +216,8 @@ fun RecipeGridCard(
                     .joinToString(" • ")
                 Text(
                     text = metaText.ifBlank { recipe.mealCategory.ifBlank { "Family Dish" } },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkTextLight.copy(alpha = 0.74f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -241,8 +226,8 @@ fun RecipeGridCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "By ${recipe.contributorName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkTextLight.copy(alpha = 0.65f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -264,7 +249,7 @@ fun RecipeListCard(
     val extended = FamilyFeastThemeTokens.extended
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
@@ -281,7 +266,7 @@ fun RecipeListCard(
                 category = recipe.mealCategory,
                 modifier = Modifier
                     .size(84.dp)
-                    .clip(RoundedCornerShape(16.dp)),
+                    .clip(RoundedCornerShape(12.dp)),
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -293,20 +278,20 @@ fun RecipeListCard(
                         text = recipe.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (recipe.parsedStatus() == RecipeStatus.DRAFT) {
                         Surface(
-                            color = extended.limeAccent,
+                            color = extended.warningContainer,
                             shape = RoundedCornerShape(999.dp),
                         ) {
                             Text(
                                 text = "DRAFT",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = extended.onLimeAccent,
+                                color = extended.onWarningContainer,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
@@ -332,13 +317,13 @@ fun RecipeListCard(
                         Icon(
                             imageVector = Icons.Rounded.AccessTime,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = "${recipe.totalMinutes}m",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
@@ -351,13 +336,13 @@ fun RecipeListCard(
                         Icon(
                             imageVector = Icons.Rounded.Restaurant,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = "${RecipeEngine.formatCulinaryQuantity(recipe.servings)} serv • ${recipe.difficulty}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
@@ -384,7 +369,7 @@ fun RecipeListCard(
                 Icon(
                     imageVector = if (isFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = if (isFavorited) "Remove from favourites" else "Add to favourites",
-                    tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isFavorited) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -399,7 +384,7 @@ fun CompactRecipePillCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier.width(176.dp),
@@ -413,7 +398,7 @@ fun CompactRecipePillCard(
                     .fillMaxWidth()
                     .height(98.dp)
                     .padding(6.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                    .clip(RoundedCornerShape(12.dp)),
             )
             Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
                 Text(
@@ -428,7 +413,7 @@ fun CompactRecipePillCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${recipe.totalMinutes}m • ${recipe.mealCategory.ifBlank { recipe.difficulty }}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,

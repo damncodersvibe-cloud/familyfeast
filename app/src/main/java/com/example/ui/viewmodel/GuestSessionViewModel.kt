@@ -8,6 +8,7 @@ import com.example.core.RecipeEngine
 import com.example.core.RecipeFilterState
 import com.example.data.local.ActiveWorkspaceStore
 import com.example.data.model.ActivityLogEntry
+import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
@@ -85,7 +86,7 @@ class GuestSessionViewModel(
                 displayName = "Guest Chef",
                 activeFamilyId = INITIAL_FAMILY_ID,
                 unitSystem = "metric",
-                themeMode = "dark",
+                themeMode = "system",
                 createdAt = initialTimestamp,
                 updatedAt = initialTimestamp,
             ),
@@ -121,6 +122,11 @@ class GuestSessionViewModel(
                         if (prof.themeMode == mode) state
                         else state.copy(profile = prof.copy(themeMode = mode))
                     }
+                }
+            }
+            viewModelScope.launch {
+                store.observeExtendedPreferences(GUEST_USER_ID).collect { extPrefs ->
+                    _workspaceUiState.update { it.copy(extendedPreferences = extPrefs) }
                 }
             }
         }
@@ -308,14 +314,23 @@ class GuestSessionViewModel(
         syncActiveFamilyRecipeState(nextFamily)
     }
 
-    fun savePreferences(displayName: String, unitSystem: String, themeMode: String) {
+    fun savePreferences(
+        displayName: String,
+        unitSystem: String,
+        themeMode: String,
+        dietaryTags: List<String>? = null,
+        allergens: List<String>? = null,
+    ) {
         val cleanName = displayName.trim().ifBlank { "Guest Chef" }.take(80)
         val now = Timestamp.now()
         _workspaceUiState.update { state ->
-            val updatedProfile = (state.profile ?: UserProfile(id = GUEST_USER_ID, userId = GUEST_USER_ID)).copy(
+            val currentProf = state.profile ?: UserProfile(id = GUEST_USER_ID, userId = GUEST_USER_ID)
+            val updatedProfile = currentProf.copy(
                 displayName = cleanName,
                 unitSystem = unitSystem,
                 themeMode = themeMode,
+                dietaryTags = dietaryTags ?: currentProf.dietaryTags,
+                allergens = allergens ?: currentProf.allergens,
                 updatedAt = now,
             )
             state.copy(
@@ -327,6 +342,19 @@ class GuestSessionViewModel(
         }
         workspaceStore?.let { store ->
             viewModelScope.launch { store.setThemeMode(themeMode) }
+        }
+    }
+
+    fun saveExtendedPreferences(updated: ExtendedUserPreferences, bannerMessage: String = "Settings saved") {
+        _workspaceUiState.update {
+            it.copy(
+                extendedPreferences = updated,
+                statusBanner = bannerMessage,
+                errorMessage = null,
+            )
+        }
+        workspaceStore?.let { store ->
+            viewModelScope.launch { store.saveExtendedPreferences(GUEST_USER_ID, updated) }
         }
     }
 

@@ -2,43 +2,68 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Family Feast Neon Editorial Kitchen Palette
-// Inspired by deep obsidian/violet atmospheric headers paired with high-contrast vibrant cards.
+// =============================================================================
+// Smart Kitchen / Family Feast — Unified Design System Color Tokens
+// Strictly validated for WCAG 2.2 AA contrast in both Light and Dark themes.
+// =============================================================================
 
-val DeepInk = Color(0xFF0E0B16)
-val DeepInkSurface = Color(0xFF171324)
-val DeepInkElevated = Color(0xFF211C33)
-val DeepInkOutline = Color(0xFF332C4D)
-val VioletGlowTop = Color(0xFF3D217F)
-val VioletGlowMid = Color(0xFF231347)
+// Light Theme Tokens
+val LightPrimary = Color(0xFF246B49)
+val LightPrimaryPressed = Color(0xFF195337)
+val LightSecondarySurface = Color(0xFFE8F3EC)
+val LightBackground = Color(0xFFF7F8F5)
+val LightCardSurface = Color(0xFFFFFFFF)
+val LightPrimaryText = Color(0xFF17251E)
+val LightSecondaryText = Color(0xFF526159)
+val LightBorder = Color(0xFFDCE5DE)
+val LightWarmAccent = Color(0xFFF4B860)
+val LightSuccess = Color(0xFF18794E)
+val LightSuccessContainer = Color(0xFFE8F3EC)
+val LightWarning = Color(0xFF925400)
+val LightWarningContainer = Color(0xFFFEF3C7)
+val LightWarningText = Color(0xFF5A3300)
+val LightError = Color(0xFFB91C1C)
+val LightErrorContainer = Color(0xFFFEE2E2)
+val LightErrorText = Color(0xFF7F1D1D)
+val LightInfo = Color(0xFF1D4ED8)
+val LightInfoContainer = Color(0xFFDBEAFE)
+val LightInfoText = Color(0xFF1E3A8A)
 
-val WarmCream = Color(0xFFFFF9F0)
-val WarmCreamSurface = Color(0xFFFFFFFF)
-val WarmCreamElevated = Color(0xFFF5ECE0)
-val WarmCreamOutline = Color(0xFFE5D8C5)
+// Dark Theme Tokens
+val DarkBackground = Color(0xFF111914)
+val DarkCardSurface = Color(0xFF1B2820)
+val DarkElevatedSurface = Color(0xFF243329)
+val DarkPrimary = Color(0xFF79D5A0)
+val DarkPrimaryPressed = Color(0xFF5EC28A)
+val DarkOnPrimary = Color(0xFF0C2317)
+val DarkPrimaryContainer = Color(0xFF1B3A29)
+val DarkOnPrimaryContainer = Color(0xFFD5F5E3)
+val DarkPrimaryText = Color(0xFFF2F7F3)
+val DarkSecondaryText = Color(0xFFB3C1B7)
+val DarkBorder = Color(0xFF35473C)
+val DarkBorderSubtle = Color(0xFF28382E)
+val DarkAccent = Color(0xFFF4B860)
+val DarkOnAccent = Color(0xFF17251E)
+val DarkWarningContainer = Color(0xFF3A2A12)
+val DarkWarningText = Color(0xFFFDE68A)
+val DarkError = Color(0xFFFCA5A5)
+val DarkOnError = Color(0xFF450A0A)
+val DarkErrorContainer = Color(0xFF4C1616)
+val DarkErrorText = Color(0xFFFECACA)
+val DarkInfo = Color(0xFF93C5FD)
+val DarkInfoContainer = Color(0xFF1E2F4D)
+val DarkInfoText = Color(0xFFDBEAFE)
 
-// High-energy brand accents
-val NeonViolet = Color(0xFF8B5CF6)
-val NeonVioletDeep = Color(0xFF6D28D9)
-val SoftLavenderCard = Color(0xFFE4DBFF)
-
-val HotCoral = Color(0xFFFF3D68)
-val HotCoralSoft = Color(0xFFFFE5EC)
-
-val ElectricLime = Color(0xFFB8F227)
-val SoftLimeCard = Color(0xFFD9F7BE)
-
-val Tangerine = Color(0xFFFF8A2B)
-val WarmHoneyCard = Color(0xFFFFE8A3)
-
-// Text hierarchy
-val InkTextLight = Color(0xFF141218)
-val MutedPlumLight = Color(0xFF5C5566)
-val CreamTextDark = Color(0xFFFDF8F0)
-val MutedLavenderDark = Color(0xFFB4A9CC)
-
-// Semantic status
-val SuccessGreen = Color(0xFF16A34A)
-val DangerRed = Color(0xFFEF4444)
-val DangerContainerDark = Color(0xFF421720)
-val DangerContainerLight = Color(0xFFFEE2E2)
+// Legacy compatibility aliases mapped to unified accessible tokens so existing references stay safe.
+val InkTextLight = LightPrimaryText
+val CreamTextDark = DarkPrimaryText
+val DeepInk = DarkBackground
+val DeepInkSurface = DarkCardSurface
+val DeepInkElevated = DarkElevatedSurface
+val DeepInkOutline = DarkBorder
+val WarmCream = LightBackground
+val WarmCreamSurface = LightCardSurface
+val WarmCreamElevated = LightSecondarySurface
+val WarmCreamOutline = LightBorder
+val SuccessGreen = LightSuccess
+val DangerRed = LightError

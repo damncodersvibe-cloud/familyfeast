@@ -11,10 +11,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 
 @Immutable
 data class FamilyFeastExtendedColors(
+    val isDark: Boolean,
+    val primaryPressed: Color,
+    val secondarySurface: Color,
+    val onSecondarySurface: Color,
+    val elevatedSurface: Color,
+    val warmAccent: Color,
+    val onWarmAccent: Color,
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val warning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val info: Color,
+    val infoContainer: Color,
+    val onInfoContainer: Color,
+    // Semantic aliases preserved for existing components (mapped cleanly to the botanical palette)
     val aiAccent: Color,
     val onAiAccent: Color,
     val limeAccent: Color,
@@ -32,121 +52,170 @@ data class FamilyFeastExtendedColors(
 )
 
 private val DarkExtendedColors = FamilyFeastExtendedColors(
-    aiAccent = NeonViolet,
-    onAiAccent = Color.White,
-    limeAccent = ElectricLime,
-    onLimeAccent = InkTextLight,
-    lavenderCard = SoftLavenderCard,
-    limeCard = SoftLimeCard,
-    honeyCard = WarmHoneyCard,
-    coralCard = HotCoralSoft,
-    onPastelCard = InkTextLight,
-    headerGlowTop = VioletGlowTop,
-    headerGlowMid = VioletGlowMid,
-    navPillContainer = Color(0xFF1D182D),
-    navPillActiveBg = Color.White,
-    navPillActiveContent = DeepInk,
+    isDark = true,
+    primaryPressed = DarkPrimaryPressed,
+    secondarySurface = DarkElevatedSurface,
+    onSecondarySurface = DarkPrimaryText,
+    elevatedSurface = DarkElevatedSurface,
+    warmAccent = DarkAccent,
+    onWarmAccent = DarkOnAccent,
+    success = DarkPrimary,
+    onSuccess = DarkOnPrimary,
+    successContainer = DarkPrimaryContainer,
+    onSuccessContainer = DarkOnPrimaryContainer,
+    warning = DarkAccent,
+    warningContainer = DarkWarningContainer,
+    onWarningContainer = DarkWarningText,
+    info = DarkInfo,
+    infoContainer = DarkInfoContainer,
+    onInfoContainer = DarkInfoText,
+    aiAccent = DarkPrimary,
+    onAiAccent = DarkOnPrimary,
+    limeAccent = DarkPrimary,
+    onLimeAccent = DarkOnPrimary,
+    lavenderCard = DarkElevatedSurface,
+    limeCard = DarkPrimaryContainer,
+    honeyCard = DarkWarningContainer,
+    coralCard = DarkCardSurface,
+    onPastelCard = DarkPrimaryText,
+    headerGlowTop = DarkCardSurface,
+    headerGlowMid = DarkBackground,
+    navPillContainer = DarkCardSurface,
+    navPillActiveBg = DarkPrimaryContainer,
+    navPillActiveContent = DarkPrimary,
 )
 
 private val LightExtendedColors = FamilyFeastExtendedColors(
-    aiAccent = NeonVioletDeep,
+    isDark = false,
+    primaryPressed = LightPrimaryPressed,
+    secondarySurface = LightSecondarySurface,
+    onSecondarySurface = LightPrimaryText,
+    elevatedSurface = LightSecondarySurface,
+    warmAccent = LightWarmAccent,
+    onWarmAccent = LightPrimaryText,
+    success = LightSuccess,
+    onSuccess = Color.White,
+    successContainer = LightSuccessContainer,
+    onSuccessContainer = LightPrimaryText,
+    warning = LightWarning,
+    warningContainer = LightWarningContainer,
+    onWarningContainer = LightWarningText,
+    info = LightInfo,
+    infoContainer = LightInfoContainer,
+    onInfoContainer = LightInfoText,
+    aiAccent = LightPrimary,
     onAiAccent = Color.White,
-    limeAccent = ElectricLime,
-    onLimeAccent = InkTextLight,
-    lavenderCard = SoftLavenderCard,
-    limeCard = SoftLimeCard,
-    honeyCard = WarmHoneyCard,
-    coralCard = HotCoralSoft,
-    onPastelCard = InkTextLight,
-    headerGlowTop = Color(0xFFEDE4FF),
-    headerGlowMid = WarmCream,
-    navPillContainer = Color(0xFF1A1528),
-    navPillActiveBg = Color.White,
-    navPillActiveContent = DeepInk,
+    limeAccent = LightSuccess,
+    onLimeAccent = Color.White,
+    lavenderCard = LightSecondarySurface,
+    limeCard = LightSuccessContainer,
+    honeyCard = LightWarningContainer,
+    coralCard = LightCardSurface,
+    onPastelCard = LightPrimaryText,
+    headerGlowTop = LightSecondarySurface,
+    headerGlowMid = LightBackground,
+    navPillContainer = LightCardSurface,
+    navPillActiveBg = LightSecondarySurface,
+    navPillActiveContent = LightPrimary,
 )
 
-val LocalFamilyFeastColors = staticCompositionLocalOf { DarkExtendedColors }
+val LocalFamilyFeastColors = staticCompositionLocalOf { LightExtendedColors }
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 private val FamilyFeastDarkColorScheme = darkColorScheme(
-    primary = HotCoral,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF4F1326),
-    onPrimaryContainer = HotCoralSoft,
-    secondary = NeonViolet,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF2D1E59),
-    onSecondaryContainer = SoftLavenderCard,
-    tertiary = Tangerine,
-    onTertiary = InkTextLight,
-    tertiaryContainer = Color(0xFF472A12),
-    onTertiaryContainer = WarmHoneyCard,
-    background = DeepInk,
-    onBackground = CreamTextDark,
-    surface = DeepInkSurface,
-    onSurface = CreamTextDark,
-    surfaceVariant = DeepInkElevated,
-    onSurfaceVariant = MutedLavenderDark,
-    outline = DeepInkOutline,
-    outlineVariant = Color(0xFF26203B),
-    error = DangerRed,
-    onError = Color.White,
-    errorContainer = DangerContainerDark,
-    onErrorContainer = Color(0xFFFCA5A5),
+    primary = DarkPrimary,
+    onPrimary = DarkOnPrimary,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+    secondary = DarkAccent,
+    onSecondary = DarkOnAccent,
+    secondaryContainer = DarkElevatedSurface,
+    onSecondaryContainer = DarkPrimaryText,
+    tertiary = DarkInfo,
+    onTertiary = DarkInfoContainer,
+    tertiaryContainer = DarkInfoContainer,
+    onTertiaryContainer = DarkInfoText,
+    background = DarkBackground,
+    onBackground = DarkPrimaryText,
+    surface = DarkCardSurface,
+    onSurface = DarkPrimaryText,
+    surfaceVariant = DarkElevatedSurface,
+    onSurfaceVariant = DarkSecondaryText,
+    outline = DarkBorder,
+    outlineVariant = DarkBorderSubtle,
+    error = DarkError,
+    onError = DarkOnError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkErrorText,
 )
 
 private val FamilyFeastLightColorScheme = lightColorScheme(
-    primary = HotCoral,
+    primary = LightPrimary,
     onPrimary = Color.White,
-    primaryContainer = HotCoralSoft,
-    onPrimaryContainer = Color(0xFF6B0F26),
-    secondary = NeonVioletDeep,
-    onSecondary = Color.White,
-    secondaryContainer = SoftLavenderCard,
-    onSecondaryContainer = Color(0xFF2B1063),
-    tertiary = Tangerine,
-    onTertiary = InkTextLight,
-    tertiaryContainer = WarmHoneyCard,
-    onTertiaryContainer = Color(0xFF4D2600),
-    background = WarmCream,
-    onBackground = InkTextLight,
-    surface = WarmCreamSurface,
-    onSurface = InkTextLight,
-    surfaceVariant = WarmCreamElevated,
-    onSurfaceVariant = MutedPlumLight,
-    outline = WarmCreamOutline,
-    outlineVariant = Color(0xFFF0E5D6),
-    error = DangerRed,
+    primaryContainer = LightSecondarySurface,
+    onPrimaryContainer = LightPrimaryText,
+    secondary = LightWarmAccent,
+    onSecondary = LightPrimaryText,
+    secondaryContainer = LightSecondarySurface,
+    onSecondaryContainer = LightPrimaryText,
+    tertiary = LightInfo,
+    onTertiary = Color.White,
+    tertiaryContainer = LightInfoContainer,
+    onTertiaryContainer = LightInfoText,
+    background = LightBackground,
+    onBackground = LightPrimaryText,
+    surface = LightCardSurface,
+    onSurface = LightPrimaryText,
+    surfaceVariant = LightSecondarySurface,
+    onSurfaceVariant = LightSecondaryText,
+    outline = LightBorder,
+    outlineVariant = LightBorder,
+    error = LightError,
     onError = Color.White,
-    errorContainer = DangerContainerLight,
-    onErrorContainer = Color(0xFF991B1B),
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightErrorText,
 )
 
 val FamilyFeastShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 object FamilyFeastThemeTokens {
     val extended: FamilyFeastExtendedColors
         @Composable get() = LocalFamilyFeastColors.current
+    val reducedMotion: Boolean
+        @Composable get() = LocalReducedMotion.current
 }
 
 @Composable
 fun FamilyFeastTheme(
-    themeMode: String = "dark",
+    themeMode: String = "system",
+    textScaleMultiplier: Float = 1.0f,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val useDark = when (themeMode) {
+    val useDark = when (themeMode.lowercase()) {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
     val colorScheme = if (useDark) FamilyFeastDarkColorScheme else FamilyFeastLightColorScheme
     val extended = if (useDark) DarkExtendedColors else LightExtendedColors
+    val currentDensity = LocalDensity.current
+    val clampedScale = textScaleMultiplier.coerceIn(0.85f, 1.35f)
+    val scaledDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale * clampedScale,
+    )
 
-    CompositionLocalProvider(LocalFamilyFeastColors provides extended) {
+    CompositionLocalProvider(
+        LocalFamilyFeastColors provides extended,
+        LocalReducedMotion provides reducedMotion,
+        LocalDensity provides scaledDensity,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = FamilyFeastTypography,

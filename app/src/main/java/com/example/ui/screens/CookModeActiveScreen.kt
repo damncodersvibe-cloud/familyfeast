@@ -68,7 +68,6 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PastelPopCard
 import com.example.ui.components.StatusToastBanner
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.CookModeUiState
 
 /**
@@ -162,7 +161,7 @@ fun CookModeActiveScreen(
                     Text(
                         text = if (isPaused) "COOK MODE • PAUSED" else "COOK MODE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isPaused) extended.honeyCard else extended.limeAccent,
+                        color = if (isPaused) extended.warning else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
@@ -251,22 +250,22 @@ fun CookModeActiveScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = InkTextLight)
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = extended.onWarningContainer)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Timer Finished: ${doneTimer.label}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = InkTextLight,
+                            color = extended.onWarningContainer,
                         )
                         Text(
                             text = "Completed ${CookModeEngine.formatDurationMmSs(doneTimer.durationSeconds)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkTextLight.copy(alpha = 0.8f),
+                            color = extended.onWarningContainer,
                         )
                     }
                     TextButton(onClick = { onDismissCompletedAlert(doneTimer.id) }) {
-                        Text("Dismiss", color = InkTextLight, fontWeight = FontWeight.Bold)
+                        Text("Dismiss", color = extended.onWarningContainer, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -454,13 +453,13 @@ fun CookModeActiveScreen(
                                         Text(
                                             text = "STEP DURATION",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = InkTextLight.copy(alpha = 0.72f),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
                                             text = "$durationMins minute${if (durationMins == 1) "" else "s"}",
                                             style = MaterialTheme.typography.titleLarge,
-                                            color = InkTextLight,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.ExtraBold,
                                         )
                                     }
@@ -474,8 +473,8 @@ fun CookModeActiveScreen(
                                         },
                                         shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = InkTextLight,
-                                            contentColor = extended.lavenderCard,
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
                                         ),
                                         modifier = Modifier
                                             .height(48.dp)
@@ -497,14 +496,14 @@ fun CookModeActiveScreen(
                                 Text(
                                     text = "CHEF'S NOTE",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = InkTextLight.copy(alpha = 0.72f),
+                                    color = extended.onWarningContainer,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = step.note,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = InkTextLight,
+                                    color = extended.onWarningContainer,
                                 )
                             }
                         }
@@ -633,8 +632,8 @@ fun CookModeActiveScreen(
                 onClick = onNextStep,
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isLastStep) extended.limeAccent else MaterialTheme.colorScheme.primary,
-                    contentColor = if (isLastStep) InkTextLight else MaterialTheme.colorScheme.onPrimary,
+                    containerColor = if (isLastStep) extended.success else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isLastStep) extended.onSuccess else MaterialTheme.colorScheme.onPrimary,
                 ),
                 modifier = Modifier
                     .weight(0.58f)
@@ -685,7 +684,7 @@ private fun LiveTimerDockPill(
                 Text(
                     text = timer.label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (running) InkTextLight.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -694,7 +693,7 @@ private fun LiveTimerDockPill(
                     text = CookModeEngine.formatDurationMmSs(remaining),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (running) InkTextLight else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -706,7 +705,7 @@ private fun LiveTimerDockPill(
                 Icon(
                     imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (running) "Pause ${timer.label}" else "Resume ${timer.label}",
-                    tint = if (running) InkTextLight else MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp),
                 )
             }

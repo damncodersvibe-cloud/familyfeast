@@ -88,7 +88,7 @@ class FamilyWorkspaceRepository(
                     "avatarUrl" to currentAvatarUrl(),
                     "activeFamilyId" to "",
                     "unitSystem" to "metric",
-                    "themeMode" to "dark",
+                    "themeMode" to "system",
                     "dietaryTags" to emptyList<String>(),
                     "allergens" to emptyList<String>(),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -177,6 +177,8 @@ class FamilyWorkspaceRepository(
         displayName: String,
         unitSystem: String,
         themeMode: String,
+        dietaryTags: List<String>? = null,
+        allergens: List<String>? = null,
     ): Result<Unit> {
         var path = "users/unauthenticated"
         return try {
@@ -187,14 +189,27 @@ class FamilyWorkspaceRepository(
             require(themeMode in listOf("dark", "light", "system")) { "Invalid theme mode." }
 
             path = "users/$uid"
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "displayName" to trimmedName,
-                    "unitSystem" to unitSystem,
-                    "themeMode" to themeMode,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-            ).await()
+            val payload = mutableMapOf<String, Any>(
+                "displayName" to trimmedName,
+                "unitSystem" to unitSystem,
+                "themeMode" to themeMode,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (dietaryTags != null) {
+                payload["dietaryTags"] = dietaryTags
+                    .map { it.trim().take(40) }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(15)
+            }
+            if (allergens != null) {
+                payload["allergens"] = allergens
+                    .map { it.trim().take(40) }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(15)
+            }
+            db.collection("users").document(uid).update(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

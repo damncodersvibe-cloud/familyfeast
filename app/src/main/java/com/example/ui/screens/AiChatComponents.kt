@@ -218,13 +218,13 @@ fun AiMessageBubble(
                 if (isUser && (message.inputModality != "text" || message.attachedImageCount > 0)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (message.inputModality == "voice") {
-                            ModalityChip("Voice Dictation", Color.White.copy(alpha = 0.2f), Color.White)
+                            ModalityChip("Voice Dictation", extended.onAiAccent.copy(alpha = 0.16f), extended.onAiAccent)
                         }
                         if (message.attachedImageCount > 0) {
                             ModalityChip(
                                 "${message.attachedImageCount} Photo${if (message.attachedImageCount > 1) "s" else ""}",
-                                Color.White.copy(alpha = 0.2f),
-                                Color.White,
+                                extended.onAiAccent.copy(alpha = 0.16f),
+                                extended.onAiAccent,
                             )
                         }
                     }

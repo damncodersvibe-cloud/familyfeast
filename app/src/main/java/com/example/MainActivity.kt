@@ -51,7 +51,10 @@ import com.example.ui.screens.VerifyEmailScreen
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
+import android.widget.Toast
+import com.example.data.model.ExtendedUserPreferences
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -73,6 +76,8 @@ import com.google.firebase.auth.auth
 
 const val ROUTE_HOME = "home"
 const val ROUTE_KITCHEN = "kitchen"
+const val ROUTE_RECIPES = "recipes"
+const val ROUTE_PLANNER = "planner"
 const val ROUTE_AI = "ai_chef"
 const val ROUTE_COLLECTIONS = "collections"
 const val ROUTE_MEMBERS = "members"
@@ -90,9 +95,17 @@ class MainActivity : ComponentActivity() {
             val appContext = applicationContext
             val workspaceStore = remember(appContext) { ActiveWorkspaceStore(appContext) }
             val themeMode by workspaceStore.observeThemeMode()
-                .collectAsStateWithLifecycle(initialValue = "dark")
+                .collectAsStateWithLifecycle(initialValue = "system")
+            val textScale by workspaceStore.observeTextScale()
+                .collectAsStateWithLifecycle(initialValue = 1f)
+            val reducedMotion by workspaceStore.observeReducedMotion()
+                .collectAsStateWithLifecycle(initialValue = false)
 
-            FamilyFeastTheme(themeMode = themeMode) {
+            FamilyFeastTheme(
+                themeMode = themeMode,
+                textScaleMultiplier = textScale,
+                reducedMotion = reducedMotion,
+            ) {
                 FamilyFeastRoot(workspaceStore = workspaceStore)
             }
         }
@@ -286,12 +299,71 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                     key = "cook_${signedInUser.uid}",
                     factory = CookModeViewModelFactory(cloudCookingSessionRepository),
                 )
+                val providerIds = signedInUser.providerData.map { it.providerId }
+                val isEmailPasswordAccount = providerIds.contains(EmailAuthProvider.PROVIDER_ID)
+                val authProviderLabel = when {
+                    providerIds.contains("google.com") -> "Google"
+                    providerIds.contains("apple.com") -> "Apple"
+                    isEmailPasswordAccount -> "Email & Password"
+                    else -> "Signed-in Account"
+                }
                 AuthenticatedAppShell(
                     workspaceViewModel = workspaceViewModel,
                     recipeViewModel = recipeViewModel,
                     aiViewModel = aiViewModel,
                     smartKitchenViewModel = smartKitchenViewModel,
                     cookModeViewModel = cookModeViewModel,
+                    authProviderLabel = authProviderLabel,
+                    isEmailVerified = signedInUser.isEmailVerified || emailVerified,
+                    isEmailPasswordAccount = isEmailPasswordAccount,
+                    onSendPasswordReset = if (isEmailPasswordAccount && !signedInUser.email.isNullOrBlank()) {
+                        {
+                            val email = signedInUser.email.orEmpty()
+                            scope.launch {
+                                runCatching { Firebase.auth.sendPasswordResetEmail(email).await() }
+                                    .onSuccess {
+                                        Toast.makeText(context, "Password reset email sent to $email.", Toast.LENGTH_LONG).show()
+                                    }
+                                    .onFailure { err ->
+                                        val msg = (err as? Exception)?.let { emailAuthErrorMessage(it) }
+                                            ?: "Could not send password reset email."
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                            }
+                        }
+                    } else null,
+                    onResendVerification = if (isEmailPasswordAccount && !signedInUser.isEmailVerified) {
+                        {
+                            scope.launch {
+                                runCatching { signedInUser.sendEmailVerification().await() }
+                                    .onSuccess {
+                                        Toast.makeText(context, "Verification email sent.", Toast.LENGTH_LONG).show()
+                                    }
+                                    .onFailure { err ->
+                                        val msg = (err as? Exception)?.let { emailAuthErrorMessage(it) }
+                                            ?: "Could not send verification email."
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                            }
+                        }
+                    } else null,
+                    onDeleteAccount = {
+                        scope.launch {
+                            runCatching {
+                                signedInUser.delete().await()
+                                workspaceStore.clearForUser(signedInUser.uid)
+                                currentUser = null
+                            }.onFailure { err ->
+                                val msg = if (err is FirebaseAuthRecentLoginRequiredException) {
+                                    "Please sign out and sign in again before deleting your account."
+                                } else {
+                                    (err as? Exception)?.let { emailAuthErrorMessage(it) }
+                                        ?: "Could not delete your account right now."
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
                     onSignOut = { launchSignOut(signedInUser.uid) },
                 )
             }
@@ -433,6 +505,12 @@ private fun AuthenticatedAppShell(
     aiViewModel: AiAssistantViewModel,
     smartKitchenViewModel: SmartKitchenViewModel,
     cookModeViewModel: CookModeViewModel,
+    authProviderLabel: String,
+    isEmailVerified: Boolean,
+    isEmailPasswordAccount: Boolean,
+    onSendPasswordReset: (() -> Unit)?,
+    onResendVerification: (() -> Unit)?,
+    onDeleteAccount: (() -> Unit)?,
     onSignOut: () -> Unit,
 ) {
     val uiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
@@ -466,6 +544,23 @@ private fun AuthenticatedAppShell(
             override fun deleteSoleOwnerWorkspace() = workspaceViewModel.deleteSoleOwnerWorkspace()
             override fun savePreferences(displayName: String, unitSystem: String, themeMode: String) =
                 workspaceViewModel.savePreferences(displayName, unitSystem, themeMode)
+            override fun saveDietaryPreferences(
+                dietaryTags: List<String>,
+                allergens: List<String>,
+                extendedPrefs: ExtendedUserPreferences,
+            ) {
+                val currentProfile = workspaceViewModel.uiState.value.profile
+                workspaceViewModel.saveExtendedPreferences(extendedPrefs)
+                workspaceViewModel.savePreferences(
+                    displayName = currentProfile?.displayName?.ifBlank { "Family Chef" } ?: "Family Chef",
+                    unitSystem = currentProfile?.unitSystem ?: "metric",
+                    themeMode = currentProfile?.themeMode ?: "system",
+                    dietaryTags = dietaryTags,
+                    allergens = allergens,
+                )
+            }
+            override fun saveExtendedPreferences(extendedPrefs: ExtendedUserPreferences) =
+                workspaceViewModel.saveExtendedPreferences(extendedPrefs)
             override fun clearMessages() = workspaceViewModel.clearMessages()
         }
     }
@@ -523,6 +618,12 @@ private fun AuthenticatedAppShell(
         isSigningIn = false,
         onSignInWithGoogle = null,
         onSignOut = onSignOut,
+        authProviderLabel = authProviderLabel,
+        isEmailVerified = isEmailVerified,
+        isEmailPasswordAccount = isEmailPasswordAccount,
+        onSendPasswordReset = onSendPasswordReset,
+        onResendVerification = onResendVerification,
+        onDeleteAccount = onDeleteAccount,
     )
 }
 
@@ -562,6 +663,23 @@ private fun GuestAppShell(
             override fun deleteSoleOwnerWorkspace() = guestViewModel.deleteSoleOwnerWorkspace()
             override fun savePreferences(displayName: String, unitSystem: String, themeMode: String) =
                 guestViewModel.savePreferences(displayName, unitSystem, themeMode)
+            override fun saveDietaryPreferences(
+                dietaryTags: List<String>,
+                allergens: List<String>,
+                extendedPrefs: ExtendedUserPreferences,
+            ) {
+                val currentProfile = guestViewModel.workspaceUiState.value.profile
+                guestViewModel.saveExtendedPreferences(extendedPrefs)
+                guestViewModel.savePreferences(
+                    displayName = currentProfile?.displayName?.ifBlank { "Guest Chef" } ?: "Guest Chef",
+                    unitSystem = currentProfile?.unitSystem ?: "metric",
+                    themeMode = currentProfile?.themeMode ?: "system",
+                    dietaryTags = dietaryTags,
+                    allergens = allergens,
+                )
+            }
+            override fun saveExtendedPreferences(extendedPrefs: ExtendedUserPreferences) =
+                guestViewModel.saveExtendedPreferences(extendedPrefs)
             override fun clearMessages() = guestViewModel.clearMessages()
         }
     }

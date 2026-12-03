@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,8 +31,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.ai.PantryItem
 import com.example.core.RecipeEngine
 import com.example.core.SmartKitchenEngine
@@ -67,8 +74,11 @@ import com.example.data.model.KitchenStorageLocations
 import com.example.data.model.LeftoverItem
 import com.example.data.model.LeftoverStatus
 import com.example.data.model.NotificationPreference
+import com.example.data.model.PantryCategories
 import com.example.data.model.PantryTransactionType
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ErrorBanner
+import com.example.ui.components.KitchenStatusBadge
 import com.example.ui.components.NeonVioletButton
 import com.example.ui.components.PrimaryCoralButton
 import com.example.ui.theme.FamilyFeastThemeTokens
@@ -188,7 +198,7 @@ fun PantrySection(
                             label = { Text("All Categories", maxLines = 1, softWrap = false) },
                         )
                     }
-                    items(GroceryCategories.defaults) { cat ->
+                    items(PantryCategories.defaults) { cat ->
                         FilterChip(
                             selected = state.pantryCategoryFilter == cat,
                             onClick = {
@@ -346,12 +356,11 @@ private fun PantryItemRowCard(
         .filter { it.isNotBlank() }
         .joinToString(" ")
 
-    val (expBg, expFg) = when (expiryStatus) {
-        ExpiryStatus.EXPIRED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        ExpiryStatus.EXPIRING_TODAY -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-        ExpiryStatus.EXPIRING_SOON -> extended.honeyCard to extended.onPastelCard
-        ExpiryStatus.FRESH -> extended.limeAccent.copy(alpha = 0.25f) to MaterialTheme.colorScheme.onSurface
-        ExpiryStatus.UNKNOWN -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    val (expBg, expFg) = expiryBadgeColors(expiryStatus)
+    val expIcon = when (expiryStatus) {
+        ExpiryStatus.EXPIRED -> Icons.Rounded.WarningAmber
+        ExpiryStatus.EXPIRING_TODAY, ExpiryStatus.EXPIRING_SOON -> Icons.Rounded.Schedule
+        else -> Icons.Rounded.Check
     }
 
     Surface(
@@ -398,33 +407,21 @@ private fun PantryItemRowCard(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(shape = RoundedCornerShape(8.dp), color = expBg) {
-                    Text(
-                        text = if (item.expiryDateEpochMs != null) {
-                            "${expiryStatus.label} (${SmartKitchenEngine.formatShortEpochDate(item.expiryDateEpochMs)})"
-                        } else expiryStatus.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = expFg,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
+                KitchenStatusBadge(
+                    text = if (item.expiryDateEpochMs != null) {
+                        "${expiryStatus.label} (${SmartKitchenEngine.formatShortEpochDate(item.expiryDateEpochMs)})"
+                    } else expiryStatus.label,
+                    icon = expIcon,
+                    containerColor = expBg,
+                    contentColor = expFg,
+                )
                 if (isLowStock) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                    ) {
-                        Text(
-                            text = "LOW STOCK",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
+                    KitchenStatusBadge(
+                        text = "LOW STOCK",
+                        icon = Icons.Rounded.WarningAmber,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
                 }
             }
 
@@ -460,8 +457,9 @@ private fun PantryItemRowCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PantryItemFormDialog(
+internal fun PantryItemFormDialog(
     title: String,
     currency: String,
     initial: PantryItem?,
@@ -471,36 +469,60 @@ private fun PantryItemFormDialog(
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var qtyText by remember { mutableStateOf(initial?.quantity?.let { RecipeEngine.formatCulinaryQuantity(it) } ?: "1") }
     var unit by remember { mutableStateOf(initial?.unit?.ifBlank { "pcs" } ?: "g") }
-    var category by remember { mutableStateOf(initial?.category?.ifBlank { "Pantry" } ?: "Pantry") }
+    var category by remember { mutableStateOf(initial?.category?.ifBlank { PantryCategories.defaults.last() } ?: PantryCategories.defaults.first()) }
     var location by remember { mutableStateOf(initial?.storageLocation?.ifBlank { "Pantry" } ?: "Pantry") }
     var thresholdText by remember { mutableStateOf(initial?.minStockThreshold?.let { RecipeEngine.formatCulinaryQuantity(it) }.orEmpty()) }
+    var purchaseIso by remember { mutableStateOf(initial?.purchaseDateEpochMs?.let { SmartKitchenEngine.formatIsoDate(it) }.orEmpty()) }
     var expiryIso by remember { mutableStateOf(initial?.expiryDateEpochMs?.let { SmartKitchenEngine.formatIsoDate(it) }.orEmpty()) }
     var costText by remember { mutableStateOf(initial?.estimatedCost?.let { RecipeEngine.formatCulinaryQuantity(it) }.orEmpty()) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                ErrorBanner(message = validationError, onDismiss = { validationError = null })
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it; validationError = null },
                     label = { Text("Ingredient name") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("pantry_name_input"),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     OutlinedTextField(
                         value = qtyText,
-                        onValueChange = { qtyText = it },
+                        onValueChange = { qtyText = it; validationError = null },
                         label = { Text("Quantity") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -508,15 +530,19 @@ private fun PantryItemFormDialog(
                     )
                     OutlinedTextField(
                         value = unit,
-                        onValueChange = { unit = it },
-                        label = { Text("Unit") },
+                        onValueChange = { unit = it; validationError = null },
+                        label = { Text("Unit (g, kg, ml, pcs)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 Text("Storage Location", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(KitchenStorageLocations.defaults) { loc ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    KitchenStorageLocations.defaults.forEach { loc ->
                         FilterChip(
                             selected = location == loc,
                             onClick = { location = loc },
@@ -525,26 +551,40 @@ private fun PantryItemFormDialog(
                     }
                 }
                 Text("Category", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(GroceryCategories.defaults) { cat ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PantryCategories.defaults.forEach { cat ->
                         FilterChip(
-                            selected = category == cat,
+                            selected = category == cat || PantryCategories.matches(category, cat),
                             onClick = { category = cat },
                             label = { Text(cat, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
                 OutlinedTextField(
+                    value = purchaseIso,
+                    onValueChange = { purchaseIso = it; validationError = null },
+                    label = { Text("Purchase date (YYYY-MM-DD, optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
                     value = expiryIso,
-                    onValueChange = { expiryIso = it },
+                    onValueChange = { expiryIso = it; validationError = null },
                     label = { Text("Expiry date (YYYY-MM-DD, optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     OutlinedTextField(
                         value = thresholdText,
-                        onValueChange = { thresholdText = it },
+                        onValueChange = { thresholdText = it; validationError = null },
                         label = { Text("Low-stock alert at") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -552,7 +592,7 @@ private fun PantryItemFormDialog(
                     )
                     OutlinedTextField(
                         value = costText,
-                        onValueChange = { costText = it },
+                        onValueChange = { costText = it; validationError = null },
                         label = { Text("Cost (${CurrencyOption.fromCode(currency).symbol})") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -566,35 +606,64 @@ private fun PantryItemFormDialog(
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = {
+                            val parsedQty = qtyText.trim().toDoubleOrNull()
+                            val parsedUnit = unit.trim()
+                            val parsedThreshold = thresholdText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+                            val parsedCost = costText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+                            val dateRegex = Regex("\\d{4}-\\d{2}-\\d{2}")
+                            val purchaseValid = purchaseIso.isBlank() || purchaseIso.trim().matches(dateRegex)
+                            val expiryValid = expiryIso.isBlank() || expiryIso.trim().matches(dateRegex)
+                            when {
+                                name.isBlank() -> validationError = "Enter an ingredient name."
+                                parsedQty == null || parsedQty < 0.0 -> validationError = "Quantity must be 0 or greater."
+                                parsedUnit.isBlank() -> validationError = "Enter a valid measurement unit."
+                                thresholdText.isNotBlank() && (parsedThreshold == null || parsedThreshold < 0.0) ->
+                                    validationError = "Low-stock threshold cannot be negative."
+                                costText.isNotBlank() && (parsedCost == null || parsedCost < 0.0) ->
+                                    validationError = "Cost cannot be negative."
+                                !purchaseValid || !expiryValid ->
+                                    validationError = "Use YYYY-MM-DD format for dates."
+                                else -> {
+                                    val purchaseMs = purchaseIso.trim().takeIf { it.isNotEmpty() }
+                                        ?.let { SmartKitchenEngine.parseIsoDateToEpochMs(it) }
+                                    val expMs = expiryIso.trim().takeIf { it.isNotEmpty() }
+                                        ?.let { SmartKitchenEngine.parseIsoDateToEpochMs(it) }
+                                    val base = initial ?: PantryItem()
+                                    onSave(
+                                        base.copy(
+                                            name = name.trim(),
+                                            quantity = parsedQty,
+                                            unit = parsedUnit,
+                                            category = category,
+                                            storageLocation = location,
+                                            purchaseDateEpochMs = purchaseMs,
+                                            expiryDateEpochMs = expMs,
+                                            minStockThreshold = parsedThreshold,
+                                            estimatedCost = parsedCost,
+                                            currency = currency,
+                                            notes = notes.trim(),
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                        enabled = name.isNotBlank(),
+                        modifier = Modifier.testTag("confirm_pantry_save_btn"),
+                    ) { Text("Save") }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val expMs = expiryIso.trim().takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
-                        ?.let { SmartKitchenEngine.parseIsoDateToEpochMs(it) }
-                    val base = initial ?: PantryItem()
-                    onSave(
-                        base.copy(
-                            name = name.trim(),
-                            quantity = qtyText.toDoubleOrNull() ?: 0.0,
-                            unit = unit.trim().ifBlank { "pcs" },
-                            category = category,
-                            storageLocation = location,
-                            expiryDateEpochMs = expMs,
-                            minStockThreshold = thresholdText.toDoubleOrNull(),
-                            estimatedCost = costText.toDoubleOrNull(),
-                            currency = currency,
-                            notes = notes.trim(),
-                        )
-                    )
-                },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.testTag("confirm_pantry_save_btn"),
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 @Composable

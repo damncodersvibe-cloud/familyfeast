@@ -18,85 +18,97 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.ui.theme.FamilyFeastThemeTokens
 
 @Composable
 internal fun LogoutDialog(isGuest: Boolean, busy: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val extended = FamilyFeastThemeTokens.extended
     Dialog(onDismissRequest = { if (!busy) onCancel() }) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = AuthColors.White,
-            shadowElevation = 20.dp,
-            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().testTag("logout_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .testTag("logout_dialog"),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(13.dp),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(63.dp).background(
-                        Brush.linearGradient(listOf(AuthColors.Yellow, AuthColors.Orange)),
-                        CircleShape,
-                    ),
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(extended.warningContainer, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.Logout,
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
                         contentDescription = null,
-                        tint = AuthColors.White,
-                        modifier = Modifier.size(32.dp),
+                        tint = extended.onWarningContainer,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
                 Text(
-                    if (isGuest) "Exit Guest Mode?" else "Log Out?",
-                    color = AuthColors.DeepPurple,
-                    fontFamily = AuthFont,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 24.sp,
+                    text = if (isGuest) "Exit Guest Mode?" else "Log Out?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    if (isGuest) "End this guest session and return to Family Feast?"
+                    text = if (isGuest) "End this guest session and return to Family Feast?"
                     else "Are you sure you want to log out from Family Feast?",
-                    color = AuthColors.Ink,
-                    fontFamily = AuthFont,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     OutlinedButton(
                         onClick = onCancel,
                         enabled = !busy,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthColors.DeepPurple),
-                        border = BorderStroke(1.dp, AuthColors.Line),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Text("Cancel", fontFamily = AuthFont, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("Cancel", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = onConfirm,
                         enabled = !busy,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AuthColors.PinkButton,
-                            contentColor = AuthColors.White,
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("confirm_logout"),
                     ) {
-                        Text(if (isGuest) "Exit" else "Logout", fontFamily = AuthFont, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(
+                            text = if (isGuest) "Exit" else "Logout",
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }

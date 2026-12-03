@@ -480,10 +480,31 @@ object SmartKitchenEngine {
         mealCategoryFilter: String? = null,
         leadDays: Int = 3,
         nowMs: Long = System.currentTimeMillis(),
+        preferredCuisines: List<String> = emptyList(),
+        avoidedOrAllergenTerms: List<String> = emptyList(),
+        preferredCookMinutes: Int? = null,
+        preferredDietaryStyle: String? = null,
+        preferredMealGoals: List<String> = emptyList(),
+        selectedIngredientNames: Set<String> = emptySet(),
     ): List<SmartRecipeRecommendation> {
         val availablePantryNames = pantryItems
             .filter { (it.quantity ?: 1.0) > 0.0 }
             .map { normalizeIngredientName(it.name) }
+            .toSet()
+
+        val normalizedSelected = selectedIngredientNames
+            .map { normalizeIngredientName(it) }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val normalizedAvoid = avoidedOrAllergenTerms
+            .map { normalizeIngredientName(it) }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val normalizedCuisines = preferredCuisines
+            .map { it.trim().lowercase(Locale.US) }
+            .filter { it.isNotBlank() }
             .toSet()
 
         val expiringPantryNames = pantryItems
@@ -506,11 +527,14 @@ object SmartKitchenEngine {
             .map { it.recipeId }
             .toSet()
 
+        val activeDiet = dietaryFilter?.takeIf { it.isNotBlank() }
+            ?: preferredDietaryStyle?.takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) && !it.equals("Non-Vegetarian", ignoreCase = true) && !it.equals("Other", ignoreCase = true) }
+
         return recipes.asSequence()
             .filter { r ->
-                val matchDiet = dietaryFilter.isNullOrBlank() ||
-                    r.dietaryLabels.any { it.equals(dietaryFilter, ignoreCase = true) } ||
-                    r.tags.any { it.equals(dietaryFilter, ignoreCase = true) }
+                val matchDiet = activeDiet.isNullOrBlank() ||
+                    r.dietaryLabels.any { it.equals(activeDiet, ignoreCase = true) } ||
+                    r.tags.any { it.equals(activeDiet, ignoreCase = true) }
                 val matchCuisine = cuisineFilter.isNullOrBlank() ||
                     r.cuisine.equals(cuisineFilter, ignoreCase = true)
                 val matchPrep = maxPrepMinutes == null || r.totalMinutes <= maxPrepMinutes
@@ -525,10 +549,18 @@ object SmartKitchenEngine {
                 val matched = mutableListOf<String>()
                 val rescued = mutableListOf<String>()
                 val missing = mutableListOf<String>()
+                var selectedMatches = 0
+                var hasAvoided = false
 
                 for (ing in reqIngredients) {
                     val norm = normalizeIngredientName(ing.name)
+                    if (normalizedAvoid.any { av -> norm == av || norm.contains(av) || av.contains(norm) }) {
+                        hasAvoided = true
+                    }
                     val inPantry = availablePantryNames.any { p -> p == norm || p.contains(norm) || norm.contains(p) }
+                    if (normalizedSelected.any { sel -> sel == norm || sel.contains(norm) || norm.contains(sel) }) {
+                        selectedMatches++
+                    }
                     if (inPantry) {
                         matched.add(ing.name)
                         if (expiringPantryNames.any { e -> e == norm || e.contains(norm) || norm.contains(e) }) {
@@ -548,11 +580,27 @@ object SmartKitchenEngine {
 
                 var score = matchPct
                 score += rescued.size * 25
+                score += selectedMatches * 30
                 if (usesLeftover) score += 20
                 if (recentlyScheduled) score -= 35
+                if (hasAvoided) score -= 120
                 if (recipe.totalMinutes in 1..30) score += 10
+                if (preferredCookMinutes != null && preferredCookMinutes > 0 && recipe.totalMinutes in 1..preferredCookMinutes) {
+                    score += 15
+                }
+                if (recipe.cuisine.trim().lowercase(Locale.US) in normalizedCuisines) {
+                    score += 15
+                }
+                if (preferredMealGoals.any { it.contains("Quick", ignoreCase = true) } && recipe.totalMinutes in 1..25) {
+                    score += 12
+                }
+                if (preferredMealGoals.any { it.contains("Reduce food waste", ignoreCase = true) } && (rescued.isNotEmpty() || usesLeftover)) {
+                    score += 15
+                }
 
                 val reasonParts = mutableListOf<String>()
+                if (hasAvoided) reasonParts.add("Check ingredients against preferences")
+                if (selectedMatches > 0) reasonParts.add("Uses $selectedMatches selected item(s)")
                 if (rescued.isNotEmpty()) reasonParts.add("Uses expiring ${rescued.take(2).joinToString(", ")}")
                 if (matchPct >= 50) reasonParts.add("$matchPct% pantry match")
                 if (usesLeftover) reasonParts.add("Pairs with active leftovers")

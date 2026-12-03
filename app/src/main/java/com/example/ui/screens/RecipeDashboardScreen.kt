@@ -82,7 +82,6 @@ import com.example.ui.components.StatusToastBanner
 import com.example.ui.components.WorkspaceSwitcherPill
 import com.example.ui.components.parseAccentHex
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.RecipeUiState
 import com.example.ui.viewmodel.WorkspaceUiState
 
@@ -198,7 +197,7 @@ fun RecipeDashboardScreen(
                         ) {
                             Text(
                                 text = recipeState.uncheckedShoppingCount.coerceAtMost(99).toString(),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -277,7 +276,7 @@ fun RecipeDashboardScreen(
                     Text(
                         text = "PENDING FAMILY INVITATION",
                         style = MaterialTheme.typography.labelSmall,
-                        color = InkTextLight.copy(alpha = 0.72f),
+                        color = extended.onWarningContainer,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(6.dp))
@@ -285,7 +284,7 @@ fun RecipeDashboardScreen(
                         Text(
                             text = "${invite.invitedByName} invited you to ${invite.familyName} (${invite.parsedRole().label})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = InkTextLight,
+                            color = extended.onWarningContainer,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -296,7 +295,7 @@ fun RecipeDashboardScreen(
                                 tag = "dashboard_accept_invite_${invite.id}",
                             )
                             OutlinedButton(onClick = { onRejectInvitation(invite) }) {
-                                Text("Decline", color = InkTextLight)
+                                Text("Decline", color = extended.onWarningContainer)
                             }
                         }
                     }
@@ -801,7 +800,7 @@ private fun CircularCategoryItem(
                 .background(if (selected) extended.aiAccent else circleTint.copy(alpha = 0.92f))
                 .border(
                     width = if (selected) 2.5.dp else 1.dp,
-                    color = if (selected) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.25f),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     shape = CircleShape,
                 ),
         ) {
@@ -829,9 +828,10 @@ private fun DashboardStatTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        contentColor = InkTextLight,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .testTag(tag),
@@ -843,7 +843,7 @@ private fun DashboardStatTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
-                color = InkTextLight,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
@@ -852,8 +852,7 @@ private fun DashboardStatTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
-                color = InkTextLight.copy(alpha = 0.78f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

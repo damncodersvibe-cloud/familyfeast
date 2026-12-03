@@ -13,6 +13,7 @@ import com.example.data.model.AutomationEventType
 import com.example.data.model.CurrencyOption
 import com.example.data.model.DefaultMealCategories
 import com.example.data.model.ExpiryStatus
+import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
 import com.example.data.model.FamilyWorkspace
@@ -24,6 +25,7 @@ import com.example.data.model.MealPlanItem
 import com.example.data.model.MealPlanStatus
 import com.example.data.model.MealSourceType
 import com.example.data.model.NotificationPreference
+import com.example.data.model.PantryCategories
 import com.example.data.model.PantryDeductionProposal
 import com.example.data.model.PantryTransaction
 import com.example.data.model.PantryTransactionType
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class SmartKitchenSection(val label: String) {
+    OVERVIEW("Overview"),
     PLANNER("Planner"),
     SHOPPING("Shopping"),
     PANTRY("Pantry"),
@@ -60,7 +63,11 @@ data class SmartKitchenUiState(
     val familyMembers: List<FamilyMember> = emptyList(),
     val recipes: List<Recipe> = emptyList(),
 
-    val activeSection: SmartKitchenSection = SmartKitchenSection.PLANNER,
+    val activeSection: SmartKitchenSection = SmartKitchenSection.OVERVIEW,
+    val selectedIngredientIds: Set<String> = emptySet(),
+    val userDietaryTags: List<String> = emptyList(),
+    val userAllergens: List<String> = emptyList(),
+    val extendedPreferences: ExtendedUserPreferences = ExtendedUserPreferences(),
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
     val errorMessage: String? = null,
@@ -125,7 +132,7 @@ data class SmartKitchenUiState(
                     item.category.lowercase().contains(q) ||
                     item.storageLocation.lowercase().contains(q)
                 val matchCat = pantryCategoryFilter.isNullOrBlank() ||
-                    item.category.equals(pantryCategoryFilter, ignoreCase = true)
+                    PantryCategories.matches(item.category, pantryCategoryFilter)
                 val exp = SmartKitchenEngine.evaluateExpiryStatus(item.expiryDateEpochMs, leadDays)
                 val matchQuick = when (pantryQuickFilter) {
                     "low_stock" -> SmartKitchenEngine.isLowStock(item)
@@ -159,6 +166,9 @@ class SmartKitchenViewModel(
         role: FamilyRole,
         members: List<FamilyMember>,
         recipes: List<Recipe>,
+        dietaryTags: List<String> = emptyList(),
+        allergens: List<String> = emptyList(),
+        extendedPreferences: ExtendedUserPreferences = ExtendedUserPreferences(),
     ) {
         val familyChanged = family?.id != boundFamilyId
         boundFamilyId = family?.id
@@ -171,6 +181,9 @@ class SmartKitchenViewModel(
                 currentUserRole = role,
                 familyMembers = members,
                 recipes = recipes,
+                userDietaryTags = dietaryTags,
+                userAllergens = allergens,
+                extendedPreferences = extendedPreferences,
             )
         }
 
@@ -290,16 +303,48 @@ class SmartKitchenViewModel(
         recomputeRecommendations()
     }
 
+    fun toggleSelectedPantryIngredient(itemId: String) {
+        _uiState.update { state ->
+            val next = if (itemId in state.selectedIngredientIds) {
+                state.selectedIngredientIds - itemId
+            } else {
+                state.selectedIngredientIds + itemId
+            }
+            state.copy(selectedIngredientIds = next)
+        }
+        recomputeRecommendations()
+    }
+
+    fun clearSelectedPantryIngredients() {
+        _uiState.update { it.copy(selectedIngredientIds = emptySet()) }
+        recomputeRecommendations()
+    }
+
     private fun recomputeRecommendations() {
         val s = _uiState.value
+        val ext = s.extendedPreferences
+        val selectedNames = s.pantryItems
+            .filter { it.id in s.selectedIngredientIds }
+            .map { it.name }
+            .toSet()
+        val avoidedTerms = (s.userAllergens + ext.avoidIngredients + ext.dislikedIngredients).distinct()
+        val effectiveDiet = s.plannerDietFilter?.takeIf { it.isNotBlank() }
+            ?: ext.dietaryStyle.takeIf { !it.equals("None", ignoreCase = true) && !it.equals("Non-Vegetarian", ignoreCase = true) }
+            ?: s.userDietaryTags.firstOrNull()
         val recs = SmartKitchenEngine.recommendRecipesForPlanner(
             recipes = s.recipes,
             pantryItems = s.pantryItems,
             recentMealPlanItems = s.mealPlanItems,
             leftovers = s.leftovers,
-            dietaryFilter = s.plannerDietFilter,
+            dietaryFilter = effectiveDiet,
             maxPrepMinutes = s.plannerMaxMinutes,
             leadDays = s.notificationPreference.expiryLeadDays,
+            preferredCuisines = ext.preferredCuisines,
+            avoidedOrAllergenTerms = avoidedTerms,
+            preferredCookMinutes = ext.preferredCookMinutes.takeIf { it > 0 },
+            preferredDietaryStyle = ext.dietaryStyle,
+            preferredMealGoals = ext.mealGoals,
+            selectedIngredientNames = selectedNames,
         )
         _uiState.update { it.copy(recommendations = recs) }
     }

@@ -61,9 +61,7 @@ import com.example.ui.components.PrimaryCoralButton
 import com.example.ui.components.RoleBadge
 import com.example.ui.components.StatusToastBanner
 import com.example.ui.components.WorkspaceSwitcherPill
-import com.example.ui.theme.DeepInk
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.WorkspaceUiState
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -247,7 +245,7 @@ fun HomeDashboardScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.72f)),
+                                    .background(MaterialTheme.colorScheme.surface),
                             ) {
                                 Text(text = activeFamily.avatarEmoji.ifBlank { "🍲" }, fontSize = 24.sp)
                             }
@@ -256,13 +254,13 @@ fun HomeDashboardScreen(
                                 Text(
                                     text = "ACTIVE WORKSPACE",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = InkTextLight.copy(alpha = 0.65f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
                                     text = "${activeFamily.memberCount} ${if (activeFamily.memberCount == 1L) "family member" else "family members"}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = InkTextLight,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -276,7 +274,7 @@ fun HomeDashboardScreen(
                             "Collaborative family kitchen scoped securely to this workspace."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = InkTextLight.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -288,8 +286,8 @@ fun HomeDashboardScreen(
                         Surface(
                             onClick = onOpenMembersTab,
                             shape = RoundedCornerShape(999.dp),
-                            color = DeepInk,
-                            contentColor = Color.White,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
@@ -309,8 +307,9 @@ fun HomeDashboardScreen(
                             Surface(
                                 onClick = onEditFamilyClick,
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.82f),
-                                contentColor = InkTextLight,
+                                color = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("hero_edit_family_button"),
@@ -347,12 +346,12 @@ fun HomeDashboardScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(DeepInk),
+                                .background(MaterialTheme.colorScheme.primary),
                         ) {
                             Icon(
                                 imageVector = if (isOwner) Icons.Rounded.PersonAdd else Icons.Rounded.Key,
                                 contentDescription = null,
-                                tint = extended.limeAccent,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -360,7 +359,7 @@ fun HomeDashboardScreen(
                         Text(
                             text = if (isOwner) "Invite Family" else "Join Kitchen",
                             style = MaterialTheme.typography.titleMedium,
-                            color = InkTextLight,
+                            color = extended.onSuccessContainer,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -373,7 +372,7 @@ fun HomeDashboardScreen(
                                 "Enter an invite code"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkTextLight.copy(alpha = 0.72f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -392,12 +391,12 @@ fun HomeDashboardScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(DeepInk),
+                                .background(MaterialTheme.colorScheme.surface),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SwapHoriz,
                                 contentDescription = null,
-                                tint = extended.honeyCard,
+                                tint = extended.onWarningContainer,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -405,7 +404,7 @@ fun HomeDashboardScreen(
                         Text(
                             text = "Switch Kitchen",
                             style = MaterialTheme.typography.titleMedium,
-                            color = InkTextLight,
+                            color = extended.onWarningContainer,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -414,7 +413,7 @@ fun HomeDashboardScreen(
                         Text(
                             text = "${uiState.families.size} ${if (uiState.families.size == 1) "workspace" else "workspaces"}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkTextLight.copy(alpha = 0.72f),
+                            color = extended.onWarningContainer,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -539,14 +538,14 @@ fun IncomingInvitationsPopCard(
             Icon(
                 imageVector = Icons.Rounded.MailOutline,
                 contentDescription = null,
-                tint = InkTextLight,
+                tint = extended.onWarningContainer,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "Pending Family Invitations (${invitations.size})",
                 style = MaterialTheme.typography.titleMedium,
-                color = InkTextLight,
+                color = extended.onWarningContainer,
             )
         }
         Spacer(Modifier.height(10.dp))
@@ -554,7 +553,7 @@ fun IncomingInvitationsPopCard(
             if (idx > 0) Spacer(Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.78f),
+                color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -566,7 +565,7 @@ fun IncomingInvitationsPopCard(
                         Text(
                             text = invite.familyName,
                             style = MaterialTheme.typography.titleSmall,
-                            color = InkTextLight,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         RoleBadge(role = invite.parsedRole())
@@ -574,7 +573,7 @@ fun IncomingInvitationsPopCard(
                     Text(
                         text = "Invited by ${invite.invitedByName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkTextLight.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -588,7 +587,7 @@ fun IncomingInvitationsPopCard(
                         OutlinedButton(
                             onClick = { onReject(invite) },
                             enabled = !isMutating,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = InkTextLight),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             shape = RoundedCornerShape(16.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                             modifier = Modifier

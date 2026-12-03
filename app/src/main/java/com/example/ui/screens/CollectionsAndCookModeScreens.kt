@@ -83,7 +83,6 @@ import com.example.ui.components.StatusToastBanner
 import com.example.ui.components.WorkspaceSwitcherPill
 import com.example.ui.components.parseAccentHex
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.RecipeUiState
 import com.example.ui.viewmodel.WorkspaceUiState
 import kotlinx.coroutines.delay
@@ -335,16 +334,16 @@ fun CollectionsScreen(
             item {
                 PastelPopCard(containerColor = extended.coralCard) {
                     Text(
-                        text = "❤️ YOUR FAVOURITES",
+                        text = "YOUR FAVOURITES",
                         style = MaterialTheme.typography.labelSmall,
-                        color = InkTextLight.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "${favoriteRecipes.size} saved ${if (favoriteRecipes.size == 1) "dish" else "dishes"}",
                         style = MaterialTheme.typography.titleLarge,
-                        color = InkTextLight,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
                     )
                     if (favoriteRecipes.isNotEmpty()) {
@@ -716,14 +715,14 @@ fun CookModeScreen(
                                 Text(
                                     text = "CHEF'S NOTE",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = InkTextLight.copy(alpha = 0.72f),
+                                    color = extended.onWarningContainer,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = currentStep!!.note,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = InkTextLight,
+                                    color = extended.onWarningContainer,
                                 )
                             }
                         }
@@ -750,14 +749,14 @@ fun CookModeScreen(
                                 Text(
                                     text = "STEP TIMER",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = InkTextLight.copy(alpha = 0.72f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = String.format(Locale.US, "%02d:%02d", mins, secs),
                                     style = MaterialTheme.typography.displayMedium,
-                                    color = InkTextLight,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -775,7 +774,7 @@ fun CookModeScreen(
                                             remainingSeconds = initialSeconds
                                         },
                                     ) {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset timer", tint = InkTextLight)
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset timer", tint = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
                             }

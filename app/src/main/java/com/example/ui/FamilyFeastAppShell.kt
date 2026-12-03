@@ -1,36 +1,46 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.RestaurantMenu
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,12 +59,16 @@ import com.example.ROUTE_COLLECTIONS
 import com.example.ROUTE_HOME
 import com.example.ROUTE_KITCHEN
 import com.example.ROUTE_MEMBERS
+import com.example.ROUTE_PLANNER
+import com.example.ROUTE_RECIPES
 import com.example.ROUTE_SETTINGS
 import com.example.ai.AiAssistantViewModel
 import com.example.ai.AiIngredientDraft
 import com.example.ai.AiShoppingProposalItem
 import com.example.ai.PantryItem
+import com.example.core.RecipeEngine
 import com.example.core.RecipeFilterState
+import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
@@ -89,8 +103,10 @@ import com.example.ui.screens.FamilyFormDialog
 import com.example.ui.screens.FamilyOnboardingScreen
 import com.example.ui.screens.InviteMemberDialog
 import com.example.ui.screens.JoinByCodeDialog
+import com.example.ui.screens.KitchenHomeScreen
 import com.example.ui.screens.LogoutDialog
 import com.example.ui.screens.MembersAndInvitesScreen
+import com.example.ui.screens.PantryItemFormDialog
 import com.example.ui.screens.RecipeDashboardScreen
 import com.example.ui.screens.RecipeDetailScreen
 import com.example.ui.screens.RecipeEditorScreen
@@ -101,11 +117,14 @@ import com.example.ui.screens.SmartKitchenHubScreen
 import com.example.ui.screens.TransferOwnershipDialog
 import com.example.ui.screens.WorkspaceSwitcherBottomSheet
 import com.example.ui.theme.FamilyFeastThemeTokens
+import com.example.ui.theme.MotionTokens
 import com.example.ui.viewmodel.CookModeViewModel
 import com.example.ui.viewmodel.RecipeUiState
 import com.example.ui.viewmodel.SmartKitchenSection
 import com.example.ui.viewmodel.SmartKitchenViewModel
 import com.example.ui.viewmodel.WorkspaceUiState
+import org.json.JSONArray
+import org.json.JSONObject
 
 interface WorkspaceShellActions {
     fun switchWorkspace(familyId: String)
@@ -123,6 +142,8 @@ interface WorkspaceShellActions {
     fun transferOwnership(newOwner: FamilyMember)
     fun deleteSoleOwnerWorkspace()
     fun savePreferences(displayName: String, unitSystem: String, themeMode: String)
+    fun saveDietaryPreferences(dietaryTags: List<String>, allergens: List<String>, extendedPrefs: ExtendedUserPreferences) {}
+    fun saveExtendedPreferences(extendedPrefs: ExtendedUserPreferences) {}
     fun clearMessages()
 }
 
@@ -170,10 +191,17 @@ fun FamilyFeastAppShell(
     isSigningIn: Boolean,
     onSignInWithGoogle: (() -> Unit)?,
     onSignOut: () -> Unit,
+    authProviderLabel: String = if (isGuestMode) "Local Guest" else "Signed-in Account",
+    isEmailVerified: Boolean = true,
+    isEmailPasswordAccount: Boolean = false,
+    onSendPasswordReset: (() -> Unit)? = null,
+    onResendVerification: (() -> Unit)? = null,
+    onDeleteAccount: (() -> Unit)? = null,
 ) {
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
     val kitchenUiState by smartKitchenViewModel.uiState.collectAsStateWithLifecycle()
     val cookUiState by cookModeViewModel.uiState.collectAsStateWithLifecycle()
+    val reducedMotion = FamilyFeastThemeTokens.reducedMotion
 
     var selectedTab by remember { mutableStateOf(ROUTE_HOME) }
     var selectedCollectionId by remember { mutableStateOf<String?>(null) }
@@ -184,6 +212,7 @@ fun FamilyFeastAppShell(
     var showShoppingListSheet by remember { mutableStateOf(false) }
     var showQuickAiSheet by remember { mutableStateOf(false) }
     var showCookingHistoryDialog by remember { mutableStateOf(false) }
+    var showHomeAddPantryDialog by remember { mutableStateOf(false) }
 
     // Workspace modal states
     var showSwitcherSheet by remember { mutableStateOf(false) }
@@ -241,6 +270,7 @@ fun FamilyFeastAppShell(
         uiState.profile,
         uiState.currentUserRole,
         uiState.activeMembers,
+        uiState.extendedPreferences,
         recipeUiState.recipes,
     ) {
         smartKitchenViewModel.bindContext(
@@ -250,6 +280,9 @@ fun FamilyFeastAppShell(
             role = uiState.currentUserRole,
             members = uiState.activeMembers,
             recipes = recipeUiState.recipes,
+            dietaryTags = uiState.profile?.dietaryTags.orEmpty(),
+            allergens = uiState.profile?.allergens.orEmpty(),
+            extendedPreferences = uiState.extendedPreferences,
         )
     }
 
@@ -338,10 +371,15 @@ fun FamilyFeastAppShell(
     }
 
     BackHandler(enabled = !showingFullScreenOverlay && selectedTab != ROUTE_HOME) {
-        selectedTab = ROUTE_HOME
+        selectedTab = when (selectedTab) {
+            ROUTE_COLLECTIONS -> ROUTE_RECIPES
+            ROUTE_MEMBERS -> ROUTE_SETTINGS
+            ROUTE_AI -> ROUTE_KITCHEN
+            else -> ROUTE_HOME
+        }
     }
 
-    val kitchenCallbacks = remember(smartKitchenViewModel, aiViewModel) {
+    val kitchenCallbacks = remember(smartKitchenViewModel, aiViewModel, recipeActions, cookModeViewModel) {
         object : SmartKitchenCallbacks {
             override fun onSelectSection(section: SmartKitchenSection) = smartKitchenViewModel.selectSection(section)
             override fun onClearMessages() = smartKitchenViewModel.clearMessages()
@@ -392,38 +430,55 @@ fun FamilyFeastAppShell(
                 selectedTab = ROUTE_AI
                 aiViewModel.sendMessage(prompt, "text")
             }
+            override fun onOpenRecipe(recipe: Recipe) {
+                recipeActions.selectRecipe(recipe.id)
+            }
+            override fun onStartCookMode(recipe: Recipe) {
+                cookModeViewModel.openEntryOverview(
+                    recipe = recipe,
+                    media = emptyList(),
+                    initialServings = recipe.servings,
+                )
+            }
+            override fun onToggleSelectedIngredient(itemId: String) =
+                smartKitchenViewModel.toggleSelectedPantryIngredient(itemId)
+            override fun onClearSelectedIngredients() =
+                smartKitchenViewModel.clearSelectedPantryIngredients()
         }
     }
 
     val navItems = remember(uiState.incomingInvitations.size, kitchenUiState.unreadAlertCount) {
         listOf(
-            NavDestinationItem(ROUTE_HOME, "Recipes", Icons.Rounded.RestaurantMenu),
+            NavDestinationItem(ROUTE_HOME, "Home", Icons.Rounded.Home),
             NavDestinationItem(
                 route = ROUTE_KITCHEN,
                 label = "Kitchen",
                 icon = Icons.Rounded.Kitchen,
                 badgeCount = kitchenUiState.unreadAlertCount,
             ),
-            NavDestinationItem(ROUTE_AI, "AI Chef", Icons.Rounded.AutoAwesome),
+            NavDestinationItem(ROUTE_RECIPES, "Recipes", Icons.Rounded.RestaurantMenu),
+            NavDestinationItem(ROUTE_PLANNER, "Planner", Icons.Rounded.CalendarMonth),
             NavDestinationItem(
-                route = ROUTE_MEMBERS,
-                label = "Family",
-                icon = Icons.Rounded.Groups,
+                route = ROUTE_SETTINGS,
+                label = "Account",
+                icon = Icons.Rounded.AccountCircle,
                 badgeCount = uiState.incomingInvitations.size,
             ),
-            NavDestinationItem(ROUTE_SETTINGS, "Settings", Icons.Rounded.Settings),
         )
     }
 
     val railItems = remember(navItems) {
-        listOf(
-            navItems[0],
-            navItems[1],
-            navItems[2],
+        navItems + listOf(
             NavDestinationItem(ROUTE_COLLECTIONS, "Collections", Icons.Rounded.CollectionsBookmark),
-            navItems[3],
-            navItems[4],
+            NavDestinationItem(ROUTE_AI, "AI Chef", Icons.Rounded.AutoAwesome),
         )
+    }
+
+    val activePrimaryRoute = when (selectedTab) {
+        ROUTE_COLLECTIONS -> ROUTE_RECIPES
+        ROUTE_MEMBERS -> ROUTE_SETTINGS
+        ROUTE_AI -> ROUTE_KITCHEN
+        else -> selectedTab
     }
 
     AtmosphericHeaderBackground(
@@ -533,28 +588,46 @@ fun FamilyFeastAppShell(
                     )
                 },
                 onDismissResumableSession = cookModeViewModel::dismissResumableBanner,
+                pantryItems = kitchenUiState.pantryItems,
+                onAddMissingToShoppingList = { missingIngredients, scaledServings ->
+                    val proposals = RecipeEngine.aggregateIngredientsForShopping(
+                        ingredients = missingIngredients,
+                        baseServings = activeSelectedRecipe.servings,
+                        targetServings = scaledServings,
+                    ).map { agg ->
+                        AiShoppingProposalItem(
+                            name = agg.name,
+                            quantity = agg.quantity,
+                            unit = agg.unit,
+                            prepNote = agg.prepNote.ifBlank { "Missing for ${activeSelectedRecipe.title}" },
+                            sourceRecipeId = activeSelectedRecipe.id,
+                            sourceRecipeTitle = activeSelectedRecipe.title,
+                        )
+                    }
+                    recipeActions.addProposedShoppingItems(proposals) {
+                        showShoppingListSheet = true
+                    }
+                },
             )
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val useNavigationRail = maxWidth >= 600.dp
                 val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val showingQuickAiFab = uiState.activeFamily != null &&
-                    (selectedTab == ROUTE_HOME || selectedTab == ROUTE_COLLECTIONS)
-                val screenBottomPadding = when {
-                    useNavigationRail -> PaddingValues(bottom = navBarInsetBottom + 20.dp)
-                    showingQuickAiFab -> PaddingValues(bottom = navBarInsetBottom + 150.dp)
-                    else -> PaddingValues(bottom = navBarInsetBottom + 92.dp)
+                val screenBottomPadding = if (useNavigationRail) {
+                    PaddingValues(bottom = navBarInsetBottom + 20.dp)
+                } else {
+                    PaddingValues(bottom = navBarInsetBottom + 88.dp)
                 }
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (useNavigationRail) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            containerColor = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxHeight(),
                         ) {
                             railItems.forEach { item ->
                                 NavigationRailItem(
-                                    selected = selectedTab == item.route,
+                                    selected = selectedTab == item.route || activePrimaryRoute == item.route,
                                     onClick = { selectedTab = item.route },
                                     icon = { Icon(item.icon, contentDescription = item.label) },
                                     label = {
@@ -581,262 +654,390 @@ fun FamilyFeastAppShell(
                                 .widthIn(max = 920.dp)
                                 .fillMaxSize(),
                         ) {
-                            when (selectedTab) {
-                                ROUTE_HOME -> {
-                                    if (uiState.families.isEmpty()) {
-                                        FamilyOnboardingScreen(
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = MotionTokens.screenContentTransform(reducedMotion),
+                                label = "main_tab_transition",
+                            ) { activeRoute ->
+                                when (activeRoute) {
+                                    ROUTE_HOME -> {
+                                        if (uiState.families.isEmpty()) {
+                                            FamilyOnboardingScreen(
+                                                uiState = uiState,
+                                                onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                onJoinByCodeClick = {
+                                                    workspaceActions.clearLookedUpInvitation()
+                                                    showJoinByCodeDialog = true
+                                                },
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = workspaceActions::clearMessages,
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        } else {
+                                            KitchenHomeScreen(
+                                                workspaceState = uiState,
+                                                recipeState = recipeUiState,
+                                                kitchenState = kitchenUiState,
+                                                currentUserId = uiState.userId,
+                                                onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                onOpenProfile = { selectedTab = ROUTE_SETTINGS },
+                                                onOpenNotifications = {
+                                                    smartKitchenViewModel.selectSection(SmartKitchenSection.ALERTS)
+                                                    selectedTab = ROUTE_KITCHEN
+                                                },
+                                                onCookWithWhatYouHave = {
+                                                    smartKitchenViewModel.selectSection(SmartKitchenSection.OVERVIEW)
+                                                    selectedTab = ROUTE_KITCHEN
+                                                },
+                                                onAskAiChef = { selectedTab = ROUTE_AI },
+                                                onScanIngredients = { selectedTab = ROUTE_AI },
+                                                onAddIngredient = { showHomeAddPantryDialog = true },
+                                                onFindRecipes = { selectedTab = ROUTE_RECIPES },
+                                                onOpenShoppingList = {
+                                                    smartKitchenViewModel.selectSection(SmartKitchenSection.SHOPPING)
+                                                    selectedTab = ROUTE_KITCHEN
+                                                },
+                                                onOpenPantryFiltered = { quickFilter ->
+                                                    smartKitchenViewModel.setPantryQuickFilter(quickFilter)
+                                                    smartKitchenViewModel.selectSection(SmartKitchenSection.PANTRY)
+                                                    selectedTab = ROUTE_KITCHEN
+                                                },
+                                                onOpenPlanner = { selectedTab = ROUTE_PLANNER },
+                                                onRecipeClick = { recipeActions.selectRecipe(it.id) },
+                                                onToggleFavorite = { recipeActions.toggleFavorite(it) },
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = {
+                                                    workspaceActions.clearMessages()
+                                                    recipeActions.clearMessages()
+                                                    smartKitchenViewModel.clearMessages()
+                                                },
+                                                resumableSession = cookUiState.resumableSnapshot?.session,
+                                                onResumeCooking = resumeSavedSession,
+                                                onDismissResumableSession = cookModeViewModel::dismissResumableBanner,
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        }
+                                    }
+
+                                    ROUTE_RECIPES -> {
+                                        if (uiState.families.isEmpty()) {
+                                            FamilyOnboardingScreen(
+                                                uiState = uiState,
+                                                onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                onJoinByCodeClick = {
+                                                    workspaceActions.clearLookedUpInvitation()
+                                                    showJoinByCodeDialog = true
+                                                },
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = workspaceActions::clearMessages,
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        } else {
+                                            RecipeDashboardScreen(
+                                                workspaceState = uiState,
+                                                recipeState = recipeUiState,
+                                                currentUserId = uiState.userId,
+                                                onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                onOpenShoppingList = {
+                                                    smartKitchenViewModel.selectSection(SmartKitchenSection.SHOPPING)
+                                                    selectedTab = ROUTE_KITCHEN
+                                                },
+                                                onAddRecipeClick = {
+                                                    editingExistingRecipe = false
+                                                    isEditingRecipe = true
+                                                },
+                                                onRecipeClick = { recipeActions.selectRecipe(it.id) },
+                                                onToggleFavorite = { recipeActions.toggleFavorite(it) },
+                                                onOpenCollection = { col ->
+                                                    selectedCollectionId = col.id
+                                                    selectedTab = ROUTE_COLLECTIONS
+                                                },
+                                                onOpenCollectionsTab = { selectedTab = ROUTE_COLLECTIONS },
+                                                onUpdateFilter = recipeActions::updateFilter,
+                                                onResetFilters = recipeActions::resetFilters,
+                                                onSortChange = recipeActions::setSortOption,
+                                                onToggleViewMode = recipeActions::toggleViewMode,
+                                                onLoadMore = recipeActions::loadMoreRecipes,
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = {
+                                                    workspaceActions.clearMessages()
+                                                    recipeActions.clearMessages()
+                                                },
+                                                bottomPadding = screenBottomPadding,
+                                                resumableSession = cookUiState.resumableSnapshot?.session,
+                                                onResumeCooking = resumeSavedSession,
+                                                onDismissResumableSession = cookModeViewModel::dismissResumableBanner,
+                                                onOpenCookingHistory = {
+                                                    cookModeViewModel.refreshHistory()
+                                                    showCookingHistoryDialog = true
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    ROUTE_KITCHEN -> {
+                                        if (uiState.families.isEmpty()) {
+                                            FamilyOnboardingScreen(
+                                                uiState = uiState,
+                                                onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                onJoinByCodeClick = {
+                                                    workspaceActions.clearLookedUpInvitation()
+                                                    showJoinByCodeDialog = true
+                                                },
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = workspaceActions::clearMessages,
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        } else {
+                                            SmartKitchenHubScreen(
+                                                workspaceState = uiState,
+                                                kitchenState = kitchenUiState,
+                                                callbacks = kitchenCallbacks,
+                                                onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        }
+                                    }
+
+                                    ROUTE_PLANNER -> {
+                                        if (uiState.families.isEmpty()) {
+                                            FamilyOnboardingScreen(
+                                                uiState = uiState,
+                                                onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                onJoinByCodeClick = {
+                                                    workspaceActions.clearLookedUpInvitation()
+                                                    showJoinByCodeDialog = true
+                                                },
+                                                onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                onClearMessages = workspaceActions::clearMessages,
+                                                bottomPadding = screenBottomPadding,
+                                            )
+                                        } else {
+                                            SmartKitchenHubScreen(
+                                                workspaceState = uiState,
+                                                kitchenState = kitchenUiState.copy(activeSection = SmartKitchenSection.PLANNER),
+                                                callbacks = kitchenCallbacks,
+                                                onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                bottomPadding = screenBottomPadding,
+                                                showStandalonePlannerHeader = true,
+                                            )
+                                        }
+                                    }
+
+                                    ROUTE_COLLECTIONS -> {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SubRouteBackBar(
+                                                title = "Collections",
+                                                backContentDescription = "Back to Recipes",
+                                                onBack = { selectedTab = ROUTE_RECIPES },
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .consumeWindowInsets(WindowInsets.statusBars),
+                                            ) {
+                                                if (uiState.families.isEmpty()) {
+                                                    FamilyOnboardingScreen(
+                                                        uiState = uiState,
+                                                        onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                        onJoinByCodeClick = {
+                                                            workspaceActions.clearLookedUpInvitation()
+                                                            showJoinByCodeDialog = true
+                                                        },
+                                                        onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                        onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                        onClearMessages = workspaceActions::clearMessages,
+                                                        bottomPadding = screenBottomPadding,
+                                                    )
+                                                } else {
+                                                    CollectionsScreen(
+                                                        workspaceState = uiState,
+                                                        recipeState = recipeUiState,
+                                                        currentUserId = uiState.userId,
+                                                        selectedCollectionId = selectedCollectionId,
+                                                        onSelectCollection = { selectedCollectionId = it },
+                                                        onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                        onRecipeClick = { recipeActions.selectRecipe(it.id) },
+                                                        onToggleFavorite = { recipeActions.toggleFavorite(it) },
+                                                        onCreateCollection = recipeActions::createCollection,
+                                                        onUpdateCollection = recipeActions::updateCollection,
+                                                        onDeleteCollection = recipeActions::deleteCollection,
+                                                        onToggleRecipeInCollection = recipeActions::toggleRecipeInCollection,
+                                                        onReorderCollectionRecipe = recipeActions::reorderCollectionRecipe,
+                                                        onClearMessages = recipeActions::clearMessages,
+                                                        bottomPadding = screenBottomPadding,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ROUTE_MEMBERS -> {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SubRouteBackBar(
+                                                title = "Household & Members",
+                                                backContentDescription = "Back to Account",
+                                                onBack = { selectedTab = ROUTE_SETTINGS },
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .consumeWindowInsets(WindowInsets.statusBars),
+                                            ) {
+                                                MembersAndInvitesScreen(
+                                                    uiState = uiState,
+                                                    onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                                    onEditFamilyClick = { showEditFamilyDialog = true },
+                                                    onInviteMemberClick = {
+                                                        if (isGuestMode) {
+                                                            workspaceActions.createInvitation("", FamilyRole.EDITOR) {}
+                                                        } else {
+                                                            newlyCreatedInvite = null
+                                                            showInviteDialog = true
+                                                        }
+                                                    },
+                                                    onJoinByCodeClick = {
+                                                        if (isGuestMode) {
+                                                            workspaceActions.lookupInvitationCode("")
+                                                        } else {
+                                                            workspaceActions.clearLookedUpInvitation()
+                                                            showJoinByCodeDialog = true
+                                                        }
+                                                    },
+                                                    onChangeRole = workspaceActions::changeMemberRole,
+                                                    onRequestRemoveMember = { memberPendingRemoval = it },
+                                                    onRequestTransferOwnership = { showTransferDialog = true },
+                                                    onRequestLeaveWorkspace = { showLeaveConfirm = true },
+                                                    onRequestDeleteWorkspace = { showDeleteConfirm = true },
+                                                    onRevokeInvitation = workspaceActions::revokeInvitation,
+                                                    onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                    onRejectInvitation = workspaceActions::rejectInvitation,
+                                                    onClearMessages = workspaceActions::clearMessages,
+                                                    bottomPadding = screenBottomPadding,
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    ROUTE_AI -> {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SubRouteBackBar(
+                                                title = "AI Kitchen Assistant",
+                                                backContentDescription = "Back to Smart Kitchen",
+                                                onBack = { selectedTab = ROUTE_KITCHEN },
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .consumeWindowInsets(WindowInsets.statusBars),
+                                            ) {
+                                                if (uiState.families.isEmpty()) {
+                                                    FamilyOnboardingScreen(
+                                                        uiState = uiState,
+                                                        onCreateFamilyClick = { showCreateFamilyDialog = true },
+                                                        onJoinByCodeClick = {
+                                                            workspaceActions.clearLookedUpInvitation()
+                                                            showJoinByCodeDialog = true
+                                                        },
+                                                        onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
+                                                        onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                                        onClearMessages = workspaceActions::clearMessages,
+                                                        bottomPadding = screenBottomPadding,
+                                                    )
+                                                } else {
+                                                    AiAssistantScreen(
+                                                        uiState = aiUiState,
+                                                        isMutatingRecipe = recipeUiState.isMutating,
+                                                        draftCallbacks = draftCallbacks,
+                                                        onSendMessage = { text, modality -> aiViewModel.sendMessage(text, modality) },
+                                                        onRetryLastFailed = aiViewModel::retryLastFailedTurn,
+                                                        onAttachPhotos = aiViewModel::attachPhotos,
+                                                        onRemovePhoto = aiViewModel::removeAttachedPhoto,
+                                                        onVoiceLanguageChange = aiViewModel::setVoiceLanguage,
+                                                        onVoiceListeningChange = aiViewModel::updateVoiceListening,
+                                                        onVoiceTranscriptChange = aiViewModel::updateVoiceTranscriptDraft,
+                                                        onClearVoiceTranscript = aiViewModel::clearVoiceTranscriptDraft,
+                                                        onStartNewConversation = aiViewModel::startNewConversation,
+                                                        onSelectConversation = aiViewModel::selectConversation,
+                                                        onDeleteConversation = aiViewModel::deleteConversation,
+                                                        onClearActiveConversation = aiViewModel::clearActiveConversation,
+                                                        onOpenCookbookRecipe = { recId -> recipeActions.selectRecipe(recId) },
+                                                        onApproveProposedAction = { msgId, action ->
+                                                            aiViewModel.approveProposedAction(
+                                                                messageId = msgId,
+                                                                action = action,
+                                                                onPersistRecipe = persistAiRecipe,
+                                                                onAddShoppingItems = { items, onDone ->
+                                                                    recipeActions.addProposedShoppingItems(items) {
+                                                                        onDone()
+                                                                        showShoppingListSheet = true
+                                                                    }
+                                                                },
+                                                                onSavePreference = applyAiPreference,
+                                                                onApplyMealPlan = { slots, onDone ->
+                                                                    smartKitchenViewModel.applyApprovedAiMealPlan(slots)
+                                                                    onDone()
+                                                                    selectedTab = ROUTE_PLANNER
+                                                                },
+                                                            )
+                                                        },
+                                                        onRejectProposedAction = aiViewModel::rejectProposedAction,
+                                                        onAddPantryItem = { name, qty, unit -> aiViewModel.addPantryItem(name, qty, unit) },
+                                                        onRemovePantryItem = aiViewModel::removePantryItem,
+                                                        onClearMessages = aiViewModel::clearMessages,
+                                                        bottomPadding = screenBottomPadding,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ROUTE_SETTINGS -> {
+                                        SettingsScreen(
                                             uiState = uiState,
-                                            onCreateFamilyClick = { showCreateFamilyDialog = true },
-                                            onJoinByCodeClick = {
-                                                workspaceActions.clearLookedUpInvitation()
-                                                showJoinByCodeDialog = true
-                                            },
-                                            onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                            onRejectInvitation = { workspaceActions.rejectInvitation(it) },
+                                            onSavePreferences = workspaceActions::savePreferences,
+                                            onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
+                                            onSignOutClick = { showSignOutConfirm = true },
                                             onClearMessages = workspaceActions::clearMessages,
                                             bottomPadding = screenBottomPadding,
-                                        )
-                                    } else {
-                                        RecipeDashboardScreen(
-                                            workspaceState = uiState,
-                                            recipeState = recipeUiState,
-                                            currentUserId = uiState.userId,
-                                            onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
-                                            onOpenShoppingList = {
+                                            isGuestMode = isGuestMode,
+                                            isSigningIn = isSigningIn,
+                                            onSignInWithGoogleClick = onSignInWithGoogle,
+                                            onSaveDietaryPreferences = workspaceActions::saveDietaryPreferences,
+                                            onSaveExtendedPreferences = workspaceActions::saveExtendedPreferences,
+                                            notificationPreference = kitchenUiState.notificationPreference,
+                                            onSaveNotificationPreference = smartKitchenViewModel::saveNotificationPreferences,
+                                            onOpenHouseholdMembers = { selectedTab = ROUTE_MEMBERS },
+                                            onOpenSmartKitchenPantry = {
+                                                smartKitchenViewModel.selectSection(SmartKitchenSection.PANTRY)
+                                                selectedTab = ROUTE_KITCHEN
+                                            },
+                                            onOpenSmartKitchenShopping = {
                                                 smartKitchenViewModel.selectSection(SmartKitchenSection.SHOPPING)
                                                 selectedTab = ROUTE_KITCHEN
                                             },
-                                            onAddRecipeClick = {
-                                                editingExistingRecipe = false
-                                                isEditingRecipe = true
-                                            },
-                                            onRecipeClick = { recipeActions.selectRecipe(it.id) },
-                                            onToggleFavorite = { recipeActions.toggleFavorite(it) },
-                                            onOpenCollection = { col ->
-                                                selectedCollectionId = col.id
-                                                selectedTab = ROUTE_COLLECTIONS
-                                            },
-                                            onOpenCollectionsTab = { selectedTab = ROUTE_COLLECTIONS },
-                                            onUpdateFilter = recipeActions::updateFilter,
-                                            onResetFilters = recipeActions::resetFilters,
-                                            onSortChange = recipeActions::setSortOption,
-                                            onToggleViewMode = recipeActions::toggleViewMode,
-                                            onLoadMore = recipeActions::loadMoreRecipes,
-                                            onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                            onRejectInvitation = { workspaceActions.rejectInvitation(it) },
-                                            onClearMessages = {
-                                                workspaceActions.clearMessages()
-                                                recipeActions.clearMessages()
-                                            },
-                                            bottomPadding = screenBottomPadding,
-                                            resumableSession = cookUiState.resumableSnapshot?.session,
-                                            onResumeCooking = resumeSavedSession,
-                                            onDismissResumableSession = cookModeViewModel::dismissResumableBanner,
-                                            onOpenCookingHistory = {
-                                                cookModeViewModel.refreshHistory()
-                                                showCookingHistoryDialog = true
-                                            },
-                                        )
-                                    }
-                                }
-
-                                ROUTE_KITCHEN -> {
-                                    if (uiState.families.isEmpty()) {
-                                        FamilyOnboardingScreen(
-                                            uiState = uiState,
-                                            onCreateFamilyClick = { showCreateFamilyDialog = true },
-                                            onJoinByCodeClick = {
-                                                workspaceActions.clearLookedUpInvitation()
-                                                showJoinByCodeDialog = true
-                                            },
-                                            onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                            onRejectInvitation = { workspaceActions.rejectInvitation(it) },
-                                            onClearMessages = workspaceActions::clearMessages,
-                                            bottomPadding = screenBottomPadding,
-                                        )
-                                    } else {
-                                        SmartKitchenHubScreen(
-                                            workspaceState = uiState,
-                                            kitchenState = kitchenUiState,
-                                            callbacks = kitchenCallbacks,
-                                            onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
-                                            bottomPadding = screenBottomPadding,
-                                        )
-                                    }
-                                }
-
-                                ROUTE_COLLECTIONS -> {
-                                    if (uiState.families.isEmpty()) {
-                                        FamilyOnboardingScreen(
-                                            uiState = uiState,
-                                            onCreateFamilyClick = { showCreateFamilyDialog = true },
-                                            onJoinByCodeClick = {
-                                                workspaceActions.clearLookedUpInvitation()
-                                                showJoinByCodeDialog = true
-                                            },
-                                            onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                            onRejectInvitation = { workspaceActions.rejectInvitation(it) },
-                                            onClearMessages = workspaceActions::clearMessages,
-                                            bottomPadding = screenBottomPadding,
-                                        )
-                                    } else {
-                                        CollectionsScreen(
-                                            workspaceState = uiState,
-                                            recipeState = recipeUiState,
-                                            currentUserId = uiState.userId,
-                                            selectedCollectionId = selectedCollectionId,
-                                            onSelectCollection = { selectedCollectionId = it },
-                                            onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
-                                            onRecipeClick = { recipeActions.selectRecipe(it.id) },
-                                            onToggleFavorite = { recipeActions.toggleFavorite(it) },
-                                            onCreateCollection = recipeActions::createCollection,
-                                            onUpdateCollection = recipeActions::updateCollection,
-                                            onDeleteCollection = recipeActions::deleteCollection,
-                                            onToggleRecipeInCollection = recipeActions::toggleRecipeInCollection,
-                                            onReorderCollectionRecipe = recipeActions::reorderCollectionRecipe,
-                                            onClearMessages = recipeActions::clearMessages,
-                                            bottomPadding = screenBottomPadding,
-                                        )
-                                    }
-                                }
-
-                                ROUTE_MEMBERS -> {
-                                    MembersAndInvitesScreen(
-                                        uiState = uiState,
-                                        onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
-                                        onEditFamilyClick = { showEditFamilyDialog = true },
-                                        onInviteMemberClick = {
-                                            if (isGuestMode) {
-                                                workspaceActions.createInvitation("", FamilyRole.EDITOR) {}
-                                            } else {
-                                                newlyCreatedInvite = null
-                                                showInviteDialog = true
-                                            }
-                                        },
-                                        onJoinByCodeClick = {
-                                            if (isGuestMode) {
-                                                workspaceActions.lookupInvitationCode("")
-                                            } else {
-                                                workspaceActions.clearLookedUpInvitation()
-                                                showJoinByCodeDialog = true
-                                            }
-                                        },
-                                        onChangeRole = workspaceActions::changeMemberRole,
-                                        onRequestRemoveMember = { memberPendingRemoval = it },
-                                        onRequestTransferOwnership = { showTransferDialog = true },
-                                        onRequestLeaveWorkspace = { showLeaveConfirm = true },
-                                        onRequestDeleteWorkspace = { showDeleteConfirm = true },
-                                        onRevokeInvitation = workspaceActions::revokeInvitation,
-                                        onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                        onRejectInvitation = workspaceActions::rejectInvitation,
-                                        onClearMessages = workspaceActions::clearMessages,
-                                        bottomPadding = screenBottomPadding,
-                                    )
-                                }
-
-                                ROUTE_AI -> {
-                                    if (uiState.families.isEmpty()) {
-                                        FamilyOnboardingScreen(
-                                            uiState = uiState,
-                                            onCreateFamilyClick = { showCreateFamilyDialog = true },
-                                            onJoinByCodeClick = {
-                                                workspaceActions.clearLookedUpInvitation()
-                                                showJoinByCodeDialog = true
-                                            },
-                                            onAcceptInvitation = { workspaceActions.acceptInvitation(it) },
-                                            onRejectInvitation = { workspaceActions.rejectInvitation(it) },
-                                            onClearMessages = workspaceActions::clearMessages,
-                                            bottomPadding = screenBottomPadding,
-                                        )
-                                    } else {
-                                        AiAssistantScreen(
-                                            uiState = aiUiState,
-                                            isMutatingRecipe = recipeUiState.isMutating,
-                                            draftCallbacks = draftCallbacks,
-                                            onSendMessage = { text, modality -> aiViewModel.sendMessage(text, modality) },
-                                            onRetryLastFailed = aiViewModel::retryLastFailedTurn,
-                                            onAttachPhotos = aiViewModel::attachPhotos,
-                                            onRemovePhoto = aiViewModel::removeAttachedPhoto,
-                                            onVoiceLanguageChange = aiViewModel::setVoiceLanguage,
-                                            onVoiceListeningChange = aiViewModel::updateVoiceListening,
-                                            onVoiceTranscriptChange = aiViewModel::updateVoiceTranscriptDraft,
-                                            onClearVoiceTranscript = aiViewModel::clearVoiceTranscriptDraft,
-                                            onStartNewConversation = aiViewModel::startNewConversation,
-                                            onSelectConversation = aiViewModel::selectConversation,
-                                            onDeleteConversation = aiViewModel::deleteConversation,
-                                            onClearActiveConversation = aiViewModel::clearActiveConversation,
-                                            onOpenCookbookRecipe = { recId -> recipeActions.selectRecipe(recId) },
-                                            onApproveProposedAction = { msgId, action ->
-                                                aiViewModel.approveProposedAction(
-                                                    messageId = msgId,
-                                                    action = action,
-                                                    onPersistRecipe = persistAiRecipe,
-                                                    onAddShoppingItems = { items, onDone ->
-                                                        recipeActions.addProposedShoppingItems(items) {
-                                                            onDone()
-                                                            showShoppingListSheet = true
-                                                        }
-                                                    },
-                                                    onSavePreference = applyAiPreference,
-                                                    onApplyMealPlan = { slots, onDone ->
-                                                        smartKitchenViewModel.applyApprovedAiMealPlan(slots)
-                                                        onDone()
-                                                        smartKitchenViewModel.selectSection(SmartKitchenSection.PLANNER)
-                                                        selectedTab = ROUTE_KITCHEN
-                                                    },
+                                            authProviderLabel = authProviderLabel,
+                                            isEmailVerified = isEmailVerified,
+                                            isEmailPasswordAccount = isEmailPasswordAccount,
+                                            onSendPasswordReset = onSendPasswordReset,
+                                            onResendVerification = onResendVerification,
+                                            onBuildExportData = {
+                                                buildAccountDataExportJson(
+                                                    uiState = uiState,
+                                                    recipesCount = recipeUiState.recipes.size,
+                                                    pantryCount = kitchenUiState.pantryItems.size,
+                                                    mealPlanCount = kitchenUiState.mealPlanItems.size,
                                                 )
                                             },
-                                            onRejectProposedAction = aiViewModel::rejectProposedAction,
-                                            onAddPantryItem = { name, qty, unit -> aiViewModel.addPantryItem(name, qty, unit) },
-                                            onRemovePantryItem = aiViewModel::removePantryItem,
-                                            onClearMessages = aiViewModel::clearMessages,
-                                            bottomPadding = screenBottomPadding,
+                                            onDeleteAccount = onDeleteAccount,
                                         )
                                     }
-                                }
-
-                                ROUTE_SETTINGS -> {
-                                    SettingsScreen(
-                                        uiState = uiState,
-                                        onSavePreferences = workspaceActions::savePreferences,
-                                        onOpenWorkspaceSwitcher = { showSwitcherSheet = true },
-                                        onSignOutClick = { showSignOutConfirm = true },
-                                        onClearMessages = workspaceActions::clearMessages,
-                                        bottomPadding = screenBottomPadding,
-                                        isGuestMode = isGuestMode,
-                                        isSigningIn = isSigningIn,
-                                        onSignInWithGoogleClick = onSignInWithGoogle,
-                                    )
-                                }
-                            }
-                        }
-
-                        // Sleek compact circular AI Quick Trigger on Recipes & Collections tabs (never obscures cards)
-                        if (showingQuickAiFab) {
-                            val extended = FamilyFeastThemeTokens.extended
-                            Surface(
-                                onClick = { showQuickAiSheet = true },
-                                shape = CircleShape,
-                                color = extended.aiAccent,
-                                contentColor = extended.onAiAccent,
-                                shadowElevation = 10.dp,
-                                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.28f)),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .navigationBarsPadding()
-                                    .padding(
-                                        end = 18.dp,
-                                        bottom = if (useNavigationRail) 20.dp else 88.dp,
-                                    )
-                                    .size(54.dp)
-                                    .testTag("floating_ai_button"),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "Open AI Kitchen Assistant",
-                                        modifier = Modifier.size(24.dp),
-                                    )
                                 }
                             }
                         }
@@ -844,7 +1045,7 @@ fun FamilyFeastAppShell(
                         if (!useNavigationRail) {
                             FloatingNavPillBar(
                                 items = navItems,
-                                selectedRoute = selectedTab,
+                                selectedRoute = activePrimaryRoute,
                                 onSelect = { selectedTab = it },
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             )
@@ -853,6 +1054,19 @@ fun FamilyFeastAppShell(
                 }
             }
         }
+    }
+
+    if (showHomeAddPantryDialog && uiState.activeFamily != null) {
+        PantryItemFormDialog(
+            title = "Add Pantry Ingredient",
+            currency = kitchenUiState.defaultCurrency,
+            initial = null,
+            onDismiss = { showHomeAddPantryDialog = false },
+            onSave = { item ->
+                smartKitchenViewModel.savePantryItem(item, isNew = true)
+                showHomeAddPantryDialog = false
+            },
+        )
     }
 
     if (showQuickAiSheet && uiState.activeFamily != null) {
@@ -1071,4 +1285,74 @@ fun FamilyFeastAppShell(
             onCancel = { showSignOutConfirm = false },
         )
     }
+}
+
+@Composable
+private fun SubRouteBackBar(
+    title: String,
+    backContentDescription: String,
+    onBack: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.statusBarsPadding()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = backContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+private fun buildAccountDataExportJson(
+    uiState: WorkspaceUiState,
+    recipesCount: Int,
+    pantryCount: Int,
+    mealPlanCount: Int,
+): String {
+    val profile = uiState.profile
+    val prefs = uiState.extendedPreferences
+    val root = JSONObject()
+    root.put("displayName", profile?.displayName.orEmpty())
+    root.put("email", profile?.email.orEmpty())
+    root.put("themeMode", profile?.themeMode ?: "system")
+    root.put("unitSystem", profile?.unitSystem ?: "metric")
+    root.put("dietaryTags", JSONArray(profile?.dietaryTags.orEmpty()))
+    root.put("allergens", JSONArray(profile?.allergens.orEmpty()))
+    root.put("dietaryStyle", prefs.dietaryStyle)
+    root.put("preferredCuisines", JSONArray(prefs.preferredCuisines))
+    root.put("spiceLevel", prefs.spiceLevel)
+    root.put("cookingSkillLevel", prefs.cookingSkillLevel)
+    root.put("preferredCookMinutes", prefs.preferredCookMinutes)
+    root.put("defaultServings", prefs.defaultServings)
+    root.put("activeHousehold", uiState.activeFamily?.name.orEmpty())
+    root.put("recipesCount", recipesCount)
+    root.put("pantryCount", pantryCount)
+    root.put("mealPlanCount", mealPlanCount)
+    return root.toString(2)
 }

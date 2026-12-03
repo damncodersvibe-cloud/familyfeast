@@ -88,7 +88,6 @@ import com.example.data.model.Recipe
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PastelPopCard
 import com.example.ui.theme.FamilyFeastThemeTokens
-import com.example.ui.theme.InkTextLight
 import com.example.ui.viewmodel.CookModeUiState
 import com.example.ui.viewmodel.CookModeViewModel
 import java.text.SimpleDateFormat
@@ -844,7 +843,7 @@ private fun CookVoiceControlDialog(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (uiState.isVoiceListening) MaterialTheme.colorScheme.error else extended.aiAccent,
-                        contentColor = InkTextLight,
+                        contentColor = if (uiState.isVoiceListening) MaterialTheme.colorScheme.onError else extended.onAiAccent,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1252,29 +1251,29 @@ fun CookingCompletedScreen(
                 Text(
                     text = "SESSION SUMMARY",
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkTextLight.copy(alpha = 0.72f),
+                    color = extended.onSuccessContainer,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "• Active cooking time: $elapsed",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkTextLight,
+                    color = extended.onSuccessContainer,
                 )
                 Text(
                     text = "• Servings cooked: ${RecipeEngine.formatCulinaryQuantity(session.adjustedServings)} (original: ${RecipeEngine.formatCulinaryQuantity(session.baseServings)})",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkTextLight,
+                    color = extended.onSuccessContainer,
                 )
                 Text(
                     text = "• Steps completed: ${session.completedStepIndices.size} of ${session.totalSteps}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkTextLight,
+                    color = extended.onSuccessContainer,
                 )
                 Text(
                     text = "• Saved to Family Cooking History without altering the original recipe.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkTextLight.copy(alpha = 0.85f),
+                    color = extended.onSuccessContainer,
                 )
             }
         }
@@ -1346,28 +1345,28 @@ fun ResumeCookingSessionBanner(
                 Text(
                     text = "IN-PROGRESS COOKING SESSION",
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkTextLight.copy(alpha = 0.72f),
+                    color = extended.onSecondarySurface,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = session.recipeTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = InkTextLight,
+                    color = extended.onSecondarySurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "Step ${session.currentStepIndex + 1} of ${session.totalSteps.coerceAtLeast(1)} • ${RecipeEngine.formatCulinaryQuantity(session.adjustedServings)} servings",
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkTextLight.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Button(
                 onClick = onResumeClick,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = InkTextLight,
-                    contentColor = extended.lavenderCard,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -1378,10 +1377,10 @@ fun ResumeCookingSessionBanner(
             IconButton(
                 onClick = onDismissClick,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(40.dp)
                     .testTag("resume_cooking_dismiss_button"),
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Dismiss saved session", tint = InkTextLight)
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss saved session", tint = extended.onSecondarySurface)
             }
         }
     }

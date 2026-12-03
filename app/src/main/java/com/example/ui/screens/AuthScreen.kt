@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -38,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.R
 import com.example.data.auth.findActivity
+import com.example.ui.theme.FamilyFeastThemeTokens
 
 private enum class AuthPage { Welcome, Login, Register, Reset }
 
@@ -182,11 +185,9 @@ private fun Welcome(onGetStarted: () -> Unit, onLogin: () -> Unit, enabled: Bool
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxWidth(.96f).aspectRatio(2.45f).rotate(-12f)
-                .clip(CircleShape)
-                .background(
-                    Brush.horizontalGradient(listOf(Color(0xFFE483FF), AuthColors.Purple, Color(0xFFB92BFA))),
-                ),
+            Modifier.fillMaxWidth(.94f).aspectRatio(2.35f)
+                .clip(RoundedCornerShape(28.dp))
+                .background(FamilyFeastThemeTokens.extended.secondarySurface),
         )
         Image(
             painter = painterResource(R.drawable.auth_pasta_hero),
@@ -397,14 +398,14 @@ internal fun MailIllustration() {
         Icon(
             Icons.Rounded.Email,
             contentDescription = null,
-            tint = AuthColors.Orange,
+            tint = AuthColors.Pink,
             modifier = Modifier.size(58.dp).rotate(-13f),
         )
         Box(
             Modifier.align(Alignment.BottomEnd).size(25.dp).background(AuthColors.PinkButton, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -423,7 +424,7 @@ private fun AuthInput(
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label, fontSize = 14.sp, color = AuthColors.Muted) },
+        label = { Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
         trailingIcon = if (protected) {
             {
@@ -437,24 +438,24 @@ private fun AuthInput(
             }
         } else null,
         enabled = enabled,
-        shape = CircleShape,
+        shape = RoundedCornerShape(14.dp),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
         visualTransformation = if (protected && !visible) PasswordVisualTransformation() else VisualTransformation.None,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = AuthColors.Purple,
-            unfocusedBorderColor = AuthColors.Line,
-            focusedLabelColor = AuthColors.Purple,
-            unfocusedLabelColor = AuthColors.Muted,
-            focusedLeadingIconColor = AuthColors.Purple,
-            unfocusedLeadingIconColor = AuthColors.DeepPurple,
-            focusedTrailingIconColor = AuthColors.Purple,
-            unfocusedTrailingIconColor = AuthColors.Muted,
-            focusedContainerColor = AuthColors.White,
-            unfocusedContainerColor = AuthColors.White.copy(alpha = .94f),
-            focusedTextColor = AuthColors.Ink,
-            unfocusedTextColor = AuthColors.Ink,
-            cursorColor = AuthColors.Purple,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+            unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedTrailingIconColor = MaterialTheme.colorScheme.primary,
+            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            cursorColor = MaterialTheme.colorScheme.primary,
         ),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -522,18 +523,18 @@ private fun ProviderButton(
     OutlinedButton(
         onClick = { action?.invoke() },
         enabled = action != null && !busy,
-        shape = CircleShape,
-        border = BorderStroke(1.dp, AuthColors.Line),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = AuthColors.White.copy(alpha = .62f),
-            contentColor = AuthColors.Ink,
-            disabledContentColor = AuthColors.Muted,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp).testTag(tag),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
             icon()
-            Text("Continue with $provider", fontFamily = AuthFont, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Continue with $provider", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
 }
@@ -572,13 +573,14 @@ private fun isAuthEmail(address: String): Boolean =
 @Composable
 internal fun LightAuthSystemBars() {
     val activity = LocalContext.current.findActivity()
-    DisposableEffect(activity) {
+    val useLightBars = !FamilyFeastThemeTokens.extended.isDark
+    DisposableEffect(activity, useLightBars) {
         val window = activity?.window
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         val previousStatus = bars?.isAppearanceLightStatusBars
         val previousNavigation = bars?.isAppearanceLightNavigationBars
-        bars?.isAppearanceLightStatusBars = true
-        bars?.isAppearanceLightNavigationBars = true
+        bars?.isAppearanceLightStatusBars = useLightBars
+        bars?.isAppearanceLightNavigationBars = useLightBars
         onDispose {
             if (bars != null && previousStatus != null) bars.isAppearanceLightStatusBars = previousStatus
             if (bars != null && previousNavigation != null) bars.isAppearanceLightNavigationBars = previousNavigation

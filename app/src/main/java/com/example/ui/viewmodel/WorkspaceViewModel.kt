@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.toFriendlyFirestoreMessage
 import com.example.data.local.ActiveWorkspaceStore
 import com.example.data.model.ActivityLogEntry
+import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
@@ -41,6 +42,7 @@ data class WorkspaceUiState(
     val activityLogs: List<ActivityLogEntry> = emptyList(),
     val errorMessage: String? = null,
     val statusBanner: String? = null,
+    val extendedPreferences: ExtendedUserPreferences = ExtendedUserPreferences(),
 ) {
     val activeFamilySentInvitations: List<FamilyInvitation>
         get() = activeFamily?.let { fam ->
@@ -84,6 +86,13 @@ class WorkspaceViewModel(
             workspaceStore.observeActiveFamilyId(currentUserId).collect { savedId ->
                 preferredFamilyId.value = savedId
                 recomputeActiveFamily(_uiState.value.families)
+            }
+        }
+
+        // Observe persisted extended user preferences (dietary, cooking, goals, accessibility)
+        viewModelScope.launch {
+            workspaceStore.observeExtendedPreferences(currentUserId).collect { extPrefs ->
+                _uiState.update { it.copy(extendedPreferences = extPrefs) }
             }
         }
 
@@ -539,10 +548,16 @@ class WorkspaceViewModel(
         }
     }
 
-    fun savePreferences(displayName: String, unitSystem: String, themeMode: String) {
+    fun savePreferences(
+        displayName: String,
+        unitSystem: String,
+        themeMode: String,
+        dietaryTags: List<String>? = null,
+        allergens: List<String>? = null,
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
-            repository.updateUserPreferences(displayName, unitSystem, themeMode)
+            repository.updateUserPreferences(displayName, unitSystem, themeMode, dietaryTags, allergens)
                 .onSuccess {
                     workspaceStore.setThemeMode(themeMode)
                     _uiState.update {
@@ -557,6 +572,19 @@ class WorkspaceViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun saveExtendedPreferences(updated: ExtendedUserPreferences, bannerMessage: String = "Settings saved") {
+        viewModelScope.launch {
+            workspaceStore.saveExtendedPreferences(currentUserId, updated)
+            _uiState.update {
+                it.copy(
+                    extendedPreferences = updated,
+                    statusBanner = bannerMessage,
+                    errorMessage = null,
+                )
+            }
         }
     }
 
