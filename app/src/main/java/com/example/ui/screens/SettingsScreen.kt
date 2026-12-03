@@ -115,7 +115,7 @@ fun SettingsScreen(
             }
         }
 
-        // Signed-in Google Profile Card
+        // Account profile card
         item {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -174,7 +174,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (isGuestMode) "Guest Mode • Local Only" else "Google Sign-In Verified",
+                                text = if (isGuestMode) "Guest Mode • Local Only" else "Verified account",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isGuestMode) MaterialTheme.colorScheme.tertiary else extended.limeAccent,
                             )

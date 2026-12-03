@@ -4,7 +4,7 @@
 
 This workspace is an **Android (Kotlin + Jetpack Compose)** project provisioned with dedicated **Firebase Authentication + Cloud Firestore Enterprise + Firebase App Check** (`project_id: gen-lang-client-0029371436`).
 
-- **Live Android App**: Uses passwordless **Google Sign-In via Android Jetpack Credential Manager** (`GetSignInWithGoogleOption` for interactive sign-in and `GetGoogleIdOption` for silent session restoration) authenticated against Firebase Auth. Anonymous authentication (`signInAnonymously`) and email/password authentication (`signInWithEmailAndPassword`) are deliberately excluded to match platform Firebase Auth provisioning and maintain zero stored passwords.
+- **Live Android app** supports email/password accounts and Google Sign-In. Guest mode keeps data on the device.
 - **Web Reference Track (Next.js + Supabase)**: The database schema and PostgreSQL Row Level Security policies in `supabase/migrations/0001_phase2_auth_workspaces.sql` are designed for `auth.users` / Supabase Auth (email/password signup, login, forgot password, password reset, and OAuth) when implementing the companion web client in a dedicated Supabase project.
 
 ---
@@ -19,12 +19,15 @@ This workspace is an **Android (Kotlin + Jetpack Compose)** project provisioned 
 - Tapping **Continue with Google** on `AuthScreen.kt` invokes `onGoogleSignInClicked()` using `GetSignInWithGoogleOption` with `R.string.default_web_client_id` (generated automatically from `app/google-services.json`, never hardcoded).
 - On first sign-in, `FamilyWorkspaceRepository.ensureUserProfile()` automatically provisions `/users/{uid}` with default kitchen preferences (`unitSystem = "metric"`, `themeMode = "dark"`, `activeFamilyId = ""`).
 
-### 2.3 Account & Password Recovery
-- Because Google Sign-In delegates credential custody to Google Identity Services, Family Feast never handles or stores raw passwords.
-- `AuthScreen.kt` includes an **Account & Password Recovery Help** bottom sheet explaining passwordless sign-in and providing a direct link to Google Account Recovery (`https://accounts.google.com/signin/recovery`).
+### 2.3 Email Accounts and Password Recovery
+
+- In the Firebase console, enable **Authentication → Sign-in method → Email/Password** for the project configured in `app/google-services.json`.
+- Register with an email address and password, open the verification link, and select **I've verified my email** in FamilyFeast. The app refreshes the Firebase session before opening workspace onboarding. The verification screen supports resending the email and signing out.
+- **Forgot password?** requests a reset email. The link opens Firebase's hosted password reset page. Return to FamilyFeast and sign in with the new password.
+- **Google Account Recovery** remains available for Google Sign-In.
 
 ### 2.4 Protected Routes & User-Scoped Isolation
-- `MainActivity.kt` strictly gates all authenticated screens behind `if (currentUser == null) AuthScreen(...) else key(signedInUser.uid) { ... }`.
+- `MainActivity.kt` routes signed-out users to sign-in or guest mode, unverified password accounts to email verification, and authenticated users to their account workspace.
 - `WorkspaceViewModel` is keyed by `uid` (`viewModel(key = signedInUser.uid, factory = ...)`), guaranteeing that switching accounts or signing out disposes prior Firestore listeners and never leaks cross-account state.
 
 ### 2.5 Safe Sign-Out (`NonCancellable`)

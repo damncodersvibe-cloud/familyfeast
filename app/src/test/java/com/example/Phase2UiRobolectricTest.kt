@@ -4,6 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -41,6 +44,61 @@ class Phase2UiRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun `Email registration validates confirmation and submits trimmed address`() {
+        var registration: Pair<String, String>? = null
+        composeRule.setContent {
+            FamilyFeastTheme(themeMode = "dark") {
+                AuthScreen(
+                    isCheckingAutoSignIn = false,
+                    isSigningIn = false,
+                    errorMessage = null,
+                    onDismissError = {},
+                    onSignInWithGoogleClick = {},
+                    onCreateAccount = { email, password -> registration = email to password },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Create account").performScrollTo().performClick()
+        composeRule.onNodeWithText("Email address").performScrollTo().performTextInput(" cook@example.com ")
+        composeRule.onNodeWithText("Password").performScrollTo().performTextInput("Secret123")
+        composeRule.onNodeWithTag("primary_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("The passwords must match.").performScrollTo().assertIsDisplayed()
+        assertEquals(null, registration)
+
+        composeRule.onNodeWithText("Confirm password").performScrollTo().performTextInput("Secret123")
+        composeRule.onNodeWithTag("primary_button").performScrollTo().performClick()
+        assertEquals("cook@example.com" to "Secret123", registration)
+    }
+
+    @Test
+    fun `Forgot password reuses sign-in address and shows confirmation`() {
+        var resetAddress by mutableStateOf<String?>(null)
+        composeRule.setContent {
+            FamilyFeastTheme(themeMode = "dark") {
+                AuthScreen(
+                    isCheckingAutoSignIn = false,
+                    isSigningIn = false,
+                    errorMessage = null,
+                    onDismissError = { resetAddress = null },
+                    onSignInWithGoogleClick = {},
+                    onResetPassword = { resetAddress = it },
+                    resetNotice = resetAddress?.let { "Check your email for the reset link." },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Email address").performScrollTo().performTextInput("cook@example.com")
+        composeRule.onNodeWithText("Forgot password?").performScrollTo().performClick()
+        composeRule.onNodeWithText("Send reset link").performScrollTo().performClick()
+        composeRule.onNodeWithText("Check your email for the reset link.").assertIsDisplayed()
+        assertEquals("cook@example.com", resetAddress)
+
+        composeRule.onNodeWithText("Back to sign in").performClick()
+        composeRule.onNodeWithText("Sign in", ignoreCase = true).performScrollTo().assertIsDisplayed()
+    }
 
     @Test
     fun `AuthScreen displays Google Sign-In button and triggers callback`() {

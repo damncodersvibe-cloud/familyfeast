@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -79,10 +83,41 @@ fun AuthScreen(
     onDismissError: () -> Unit,
     onSignInWithGoogleClick: () -> Unit,
     onContinueAsGuestClick: () -> Unit = {},
+    onEmailSignIn: (String, String) -> Unit = { _, _ -> },
+    onCreateAccount: (String, String) -> Unit = { _, _ -> },
+    onResetPassword: (String) -> Unit = {},
+    resetNotice: String? = null,
 ) {
     var showRecoverySheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val extended = FamilyFeastThemeTokens.extended
+    var page by rememberSaveable { mutableStateOf(EmailAuthPage.SignIn) }
+    var email by rememberSaveable { mutableStateOf("") }
+    val busy = isCheckingAutoSignIn || isSigningIn
+
+    if (page != EmailAuthPage.SignIn) {
+        val backToSignIn = {
+            onDismissError()
+            page = EmailAuthPage.SignIn
+        }
+        BackHandler { if (!busy) backToSignIn() }
+        AccountPage(page.title) {
+            ErrorBanner(message = errorMessage, onDismiss = onDismissError)
+            if (page == EmailAuthPage.Reset) {
+                Text("Enter the email address you use for FamilyFeast.")
+            }
+            if (page == EmailAuthPage.Reset && resetNotice != null) {
+                Text(resetNotice)
+            } else {
+                EmailAuthForm(page, email, { email = it }, busy) { address, password ->
+                    if (page == EmailAuthPage.Register) onCreateAccount(address, password)
+                    else onResetPassword(address)
+                }
+            }
+            TextButton(onClick = backToSignIn, enabled = !busy) { Text("Back to sign in") }
+        }
+        return
+    }
 
     AtmosphericHeaderBackground(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -90,7 +125,8 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             Column(
                 modifier = Modifier
@@ -246,10 +282,20 @@ fun AuthScreen(
                         }
                     }
 
+                    if (isSigningIn) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    EmailAuthForm(EmailAuthPage.SignIn, email, { email = it }, busy, onEmailSignIn)
+                    TextButton(
+                        onClick = { onDismissError(); page = EmailAuthPage.Reset },
+                        enabled = !busy,
+                    ) { Text("Forgot password?") }
+                    TextButton(
+                        onClick = { onDismissError(); page = EmailAuthPage.Register },
+                        enabled = !busy,
+                    ) { Text("Create account") }
+
                     PrimaryCoralButton(
                         text = stringResource(R.string.auth_sign_in_google),
                         onClick = onSignInWithGoogleClick,
-                        isLoading = isSigningIn,
                         enabled = !isCheckingAutoSignIn && !isSigningIn,
                         icon = Icons.AutoMirrored.Rounded.Login,
                         tag = "google_sign_in_button",

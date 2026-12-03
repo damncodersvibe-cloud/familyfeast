@@ -46,6 +46,15 @@ import com.example.ui.FamilyFeastAppShell
 import com.example.ui.RecipeShellActions
 import com.example.ui.WorkspaceShellActions
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.VerifyEmailScreen
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import com.example.ui.theme.FamilyFeastTheme
 import com.example.ui.viewmodel.CookModeViewModel
 import com.example.ui.viewmodel.CookModeViewModelFactory
@@ -106,14 +115,34 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
+    var authNotice by remember { mutableStateOf<String?>(null) }
+    var emailVerified by remember { mutableStateOf(currentUser?.isEmailVerified == true) }
+
+    fun runEmailAction(action: suspend () -> Unit) {
+        if (isSigningIn) return
+        authError = null
+        authNotice = null
+        isSigningIn = true
+        scope.launch {
+            try {
+                action()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                authError = emailAuthErrorMessage(error)
+            } finally {
+                isSigningIn = false
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             currentUser = firebaseAuth.currentUser
+            emailVerified = firebaseAuth.currentUser?.isEmailVerified == true
             if (firebaseAuth.currentUser != null) {
                 isGuestMode = false
                 isCheckingAutoSignIn = false
-                isSigningIn = false
-                authError = null
             }
         }
         Firebase.auth.addAuthStateListener(listener)
@@ -164,6 +193,39 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
 
     val signedInUser = currentUser
     when {
+        signedInUser != null && !emailVerified &&
+            signedInUser.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } -> {
+            VerifyEmailScreen(
+                email = signedInUser.email.orEmpty(),
+                busy = isSigningIn,
+                error = authError,
+                notice = authNotice,
+                onDismissError = { authError = null },
+                onCheck = {
+                    runEmailAction {
+                        signedInUser.reload().await()
+                        if (signedInUser.isEmailVerified) {
+                            signedInUser.getIdToken(true).await()
+                            emailVerified = true
+                        } else {
+                            authNotice = "Verification is still pending. Open the link in your email and try again."
+                        }
+                    }
+                },
+                onResend = {
+                    runEmailAction {
+                        signedInUser.sendEmailVerification().await()
+                        authNotice = "Verification email sent. Check your inbox and spam folder."
+                    }
+                },
+                onSignOut = {
+                    authError = null
+                    authNotice = null
+                    Firebase.auth.signOut()
+                },
+            )
+        }
+
         signedInUser != null -> {
             // Scope all authenticated UI state & ViewModels to uid so user switch or sign-out drops stale listeners
             key(signedInUser.uid) {
@@ -273,7 +335,31 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                 isCheckingAutoSignIn = isCheckingAutoSignIn,
                 isSigningIn = isSigningIn,
                 errorMessage = authError,
-                onDismissError = { authError = null },
+                onDismissError = {
+                    authError = null
+                    authNotice = null
+                },
+                onEmailSignIn = { email, password ->
+                    runEmailAction { Firebase.auth.signInWithEmailAndPassword(email, password).await() }
+                },
+                onCreateAccount = { email, password ->
+                    runEmailAction {
+                        val user = checkNotNull(Firebase.auth.createUserWithEmailAndPassword(email, password).await().user)
+                        user.sendEmailVerification().await()
+                        authNotice = "Verification email sent. Check your inbox and spam folder."
+                    }
+                },
+                onResetPassword = { email ->
+                    runEmailAction {
+                        try {
+                            Firebase.auth.sendPasswordResetEmail(email).await()
+                        } catch (_: FirebaseAuthInvalidUserException) {
+                            // Show the same result for unknown and registered addresses.
+                        }
+                        authNotice = "If an account exists for this address, a reset link will arrive by email."
+                    }
+                },
+                resetNotice = authNotice,
                 onSignInWithGoogleClick = {
                     launchGoogleSignIn(onErrorCallback = { msg -> authError = msg })
                 },
@@ -284,6 +370,22 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
             )
         }
     }
+}
+
+private fun emailAuthErrorMessage(error: Exception): String = when (error) {
+    is FirebaseNetworkException -> "Could not connect. Check your internet connection and try again."
+    is FirebaseTooManyRequestsException -> "Too many attempts. Wait a few minutes and try again."
+    is FirebaseAuthException -> when (error.errorCode) {
+        "ERROR_INVALID_EMAIL" -> "Enter a valid email address."
+        "ERROR_EMAIL_ALREADY_IN_USE" -> "Try signing in or resetting your password."
+        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND",
+        "ERROR_INVALID_LOGIN_CREDENTIALS", "ERROR_USER_DISABLED" -> "Could not sign in with that email and password."
+        "ERROR_WEAK_PASSWORD", "ERROR_PASSWORD_DOES_NOT_MEET_REQUIREMENTS" ->
+            "Choose a stronger password with upper- and lowercase letters, numbers, and symbols."
+        "ERROR_OPERATION_NOT_ALLOWED" -> "Email and password authentication is unavailable. Contact the app administrator."
+        else -> "Could not complete this request. Please try again."
+    }
+    else -> "Could not complete this request. Please try again."
 }
 
 @Composable
