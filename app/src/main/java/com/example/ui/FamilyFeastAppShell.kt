@@ -47,13 +47,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ROUTE_AI
 import com.example.ROUTE_COLLECTIONS
 import com.example.ROUTE_HOME
@@ -62,6 +66,7 @@ import com.example.ROUTE_MEMBERS
 import com.example.ROUTE_PLANNER
 import com.example.ROUTE_RECIPES
 import com.example.ROUTE_SETTINGS
+import com.example.ai.VoiceInputController
 import com.example.ai.AiAssistantViewModel
 import com.example.ai.AiIngredientDraft
 import com.example.ai.AiShoppingProposalItem
@@ -110,6 +115,7 @@ import com.example.ui.screens.PantryItemFormDialog
 import com.example.ui.screens.RecipeDashboardScreen
 import com.example.ui.screens.RecipeDetailScreen
 import com.example.ui.screens.RecipeEditorScreen
+import com.example.ui.screens.AccountManagement
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShoppingListSheet
 import com.example.ui.screens.SmartKitchenCallbacks
@@ -179,7 +185,7 @@ interface RecipeShellActions {
 }
 
 @Composable
-fun FamilyFeastAppShell(
+internal fun FamilyFeastAppShell(
     uiState: WorkspaceUiState,
     recipeUiState: RecipeUiState,
     aiViewModel: AiAssistantViewModel,
@@ -194,16 +200,18 @@ fun FamilyFeastAppShell(
     authProviderLabel: String = if (isGuestMode) "Local Guest" else "Signed-in Account",
     isEmailVerified: Boolean = true,
     isEmailPasswordAccount: Boolean = false,
-    onSendPasswordReset: (() -> Unit)? = null,
-    onResendVerification: (() -> Unit)? = null,
-    onDeleteAccount: (() -> Unit)? = null,
+    account: AccountManagement? = null,
 ) {
+    val context = LocalContext.current
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(aiViewModel, context) {
+        aiViewModel.setVoiceLanguage(VoiceInputController.preferredLanguage(context))
+    }
     val kitchenUiState by smartKitchenViewModel.uiState.collectAsStateWithLifecycle()
     val cookUiState by cookModeViewModel.uiState.collectAsStateWithLifecycle()
     val reducedMotion = FamilyFeastThemeTokens.reducedMotion
 
-    var selectedTab by remember { mutableStateOf(ROUTE_HOME) }
+    var selectedTab by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var selectedCollectionId by remember { mutableStateOf<String?>(null) }
 
     // Recipe sub-screen overlay state
@@ -447,30 +455,40 @@ fun FamilyFeastAppShell(
         }
     }
 
-    val navItems = remember(uiState.incomingInvitations.size, kitchenUiState.unreadAlertCount) {
+    val recipesLabel = stringResource(R.string.nav_recipes)
+    val kitchenLabel = stringResource(R.string.nav_kitchen)
+    val aiLabel = stringResource(R.string.nav_ai)
+    val accountLabel = stringResource(R.string.settings_account_heading)
+    val homeLabel = stringResource(R.string.nav_home)
+    val plannerLabel = stringResource(R.string.nav_planner)
+    val collectionsLabel = stringResource(R.string.nav_collections)
+    val navItems = remember(
+        uiState.incomingInvitations.size, kitchenUiState.unreadAlertCount,
+        recipesLabel, kitchenLabel, homeLabel, plannerLabel, accountLabel,
+    ) {
         listOf(
-            NavDestinationItem(ROUTE_HOME, "Home", Icons.Rounded.Home),
+            NavDestinationItem(ROUTE_HOME, homeLabel, Icons.Rounded.Home),
             NavDestinationItem(
                 route = ROUTE_KITCHEN,
-                label = "Kitchen",
+                label = kitchenLabel,
                 icon = Icons.Rounded.Kitchen,
                 badgeCount = kitchenUiState.unreadAlertCount,
             ),
-            NavDestinationItem(ROUTE_RECIPES, "Recipes", Icons.Rounded.RestaurantMenu),
-            NavDestinationItem(ROUTE_PLANNER, "Planner", Icons.Rounded.CalendarMonth),
+            NavDestinationItem(ROUTE_RECIPES, recipesLabel, Icons.Rounded.RestaurantMenu),
+            NavDestinationItem(ROUTE_PLANNER, plannerLabel, Icons.Rounded.CalendarMonth),
             NavDestinationItem(
                 route = ROUTE_SETTINGS,
-                label = "Account",
+                label = accountLabel,
                 icon = Icons.Rounded.AccountCircle,
                 badgeCount = uiState.incomingInvitations.size,
             ),
         )
     }
 
-    val railItems = remember(navItems) {
+    val railItems = remember(navItems, collectionsLabel, aiLabel) {
         navItems + listOf(
-            NavDestinationItem(ROUTE_COLLECTIONS, "Collections", Icons.Rounded.CollectionsBookmark),
-            NavDestinationItem(ROUTE_AI, "AI Chef", Icons.Rounded.AutoAwesome),
+            NavDestinationItem(ROUTE_COLLECTIONS, collectionsLabel, Icons.Rounded.CollectionsBookmark),
+            NavDestinationItem(ROUTE_AI, aiLabel, Icons.Rounded.AutoAwesome),
         )
     }
 
@@ -959,7 +977,10 @@ fun FamilyFeastAppShell(
                                                         onRetryLastFailed = aiViewModel::retryLastFailedTurn,
                                                         onAttachPhotos = aiViewModel::attachPhotos,
                                                         onRemovePhoto = aiViewModel::removeAttachedPhoto,
-                                                        onVoiceLanguageChange = aiViewModel::setVoiceLanguage,
+                                                        onVoiceLanguageChange = { tag ->
+                                                            VoiceInputController.savePreferredLanguage(context, tag)
+                                                            aiViewModel.setVoiceLanguage(tag)
+                                                        },
                                                         onVoiceListeningChange = aiViewModel::updateVoiceListening,
                                                         onVoiceTranscriptChange = aiViewModel::updateVoiceTranscriptDraft,
                                                         onClearVoiceTranscript = aiViewModel::clearVoiceTranscriptDraft,
@@ -1025,8 +1046,7 @@ fun FamilyFeastAppShell(
                                             authProviderLabel = authProviderLabel,
                                             isEmailVerified = isEmailVerified,
                                             isEmailPasswordAccount = isEmailPasswordAccount,
-                                            onSendPasswordReset = onSendPasswordReset,
-                                            onResendVerification = onResendVerification,
+                                            account = account,
                                             onBuildExportData = {
                                                 buildAccountDataExportJson(
                                                     uiState = uiState,
@@ -1035,7 +1055,6 @@ fun FamilyFeastAppShell(
                                                     mealPlanCount = kitchenUiState.mealPlanItems.size,
                                                 )
                                             },
-                                            onDeleteAccount = onDeleteAccount,
                                         )
                                     }
                                 }

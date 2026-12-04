@@ -14,13 +14,19 @@ import com.example.data.model.InvitationStatus
 import com.example.data.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,9 +36,12 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+
+internal class AccountHasWorkspacesException : IllegalStateException()
 
 class FamilyWorkspaceRepository(
     private val db: FirebaseFirestore,
@@ -108,8 +117,16 @@ class FamilyWorkspaceRepository(
                     )
                 )
             } else {
+                val email = currentEmailLower()
+                val changedEmail = email.isNotBlank() && email != snap.getString("email")
+                val currentSnapshot = if (changedEmail && auth.currentUser?.isEmailVerified == true) {
+                    docRef.update("email", email, "updatedAt", FieldValue.serverTimestamp()).await()
+                    docRef.get().await()
+                } else {
+                    snap
+                }
                 Result.success(
-                    snap.toObject(
+                    currentSnapshot.toObject(
                         UserProfile::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     ) ?: UserProfile(id = uid, userId = uid)
@@ -188,6 +205,13 @@ class FamilyWorkspaceRepository(
             require(unitSystem in listOf("metric", "imperial")) { "Invalid unit system." }
             require(themeMode in listOf("dark", "light", "system")) { "Invalid theme mode." }
 
+            val signedInUser = checkNotNull(auth.currentUser)
+            check(signedInUser.uid == uid)
+            if (signedInUser.displayName != trimmedName) {
+                val request = UserProfileChangeRequest.Builder().setDisplayName(trimmedName).build()
+                signedInUser.updateProfile(request).await()
+            }
+
             path = "users/$uid"
             val payload = mutableMapOf<String, Any>(
                 "displayName" to trimmedName,
@@ -216,6 +240,59 @@ class FamilyWorkspaceRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    internal suspend fun deletePersonalAccount(user: FirebaseUser) {
+        val uid = requireUserId()
+        check(uid == user.uid)
+
+        val token = user.getIdToken(true).await()
+        val ageSeconds = token.issuedAtTimestamp - token.authTimestamp
+        if (token.authTimestamp <= 0 || ageSeconds !in 0..240) {
+            throw FirebaseAuthRecentLoginRequiredException(
+                "ERROR_REQUIRES_RECENT_LOGIN",
+                "Sign in again to delete this account.",
+            )
+        }
+
+        // Check on the server even if Settings currently shows an empty workspace list.
+        val memberships = db.collection("families")
+            .whereArrayContains("memberUids", uid)
+            .limit(1)
+            .get(Source.SERVER)
+            .await()
+        if (!memberships.isEmpty) throw AccountHasWorkspacesException()
+
+        val profileRef = db.collection("users").document(uid)
+        val backup = profileRef.get(Source.SERVER).await().data
+        withContext(NonCancellable) {
+            // Profile writes require a live auth identity. Restore the profile when
+            // authentication rejects deletion and the current identity is still valid.
+            try {
+                if (backup != null) profileRef.delete().await()
+                user.delete().await()
+            } catch (error: Exception) {
+                if (backup != null && error !is FirebaseAuthInvalidUserException && auth.currentUser?.uid == uid) {
+                    try {
+                        user.reload().await()
+                        db.runTransaction { transaction ->
+                            if (!transaction.get(profileRef).exists()) {
+                                transaction.set(
+                                    profileRef,
+                                    backup + mapOf(
+                                        "createdAt" to FieldValue.serverTimestamp(),
+                                        "updatedAt" to FieldValue.serverTimestamp(),
+                                    ),
+                                )
+                            }
+                        }.await()
+                    } catch (restoreError: Exception) {
+                        error.addSuppressed(restoreError)
+                    }
+                }
+                throw error
+            }
         }
     }
 

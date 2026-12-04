@@ -63,8 +63,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.RecipeFilterState
 import com.example.data.model.CookingSession
 import com.example.data.model.FamilyInvitation
@@ -309,7 +311,7 @@ fun RecipeDashboardScreen(
                 ?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() } ?: "Chef"
             Column {
                 Text(
-                    text = "Welcome back, $firstName",
+                    text = stringResource(R.string.recipes_welcome, firstName),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -317,7 +319,7 @@ fun RecipeDashboardScreen(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${activeFamily?.name ?: "Family"} Cookbook",
+                    text = stringResource(R.string.recipes_cookbook, activeFamily?.name ?: stringResource(R.string.nav_family)),
                     style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -329,28 +331,28 @@ fun RecipeDashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     DashboardStatTile(
-                        label = "Recipes",
+                        label = stringResource(R.string.nav_recipes),
                         value = recipeState.recipes.size.toString(),
                         containerColor = extended.lavenderCard,
                         tag = "stat_recipe_count",
                         modifier = Modifier.weight(1f),
                     )
                     DashboardStatTile(
-                        label = "Favourites",
+                        label = stringResource(R.string.recipes_favourites),
                         value = favoriteRecipes.size.toString(),
                         containerColor = extended.coralCard,
                         tag = "stat_favorites_count",
                         modifier = Modifier.weight(1f),
                     )
                     DashboardStatTile(
-                        label = "Collections",
+                        label = stringResource(R.string.nav_collections),
                         value = recipeState.collections.size.toString(),
                         containerColor = extended.limeCard,
                         tag = "stat_collections_count",
                         modifier = Modifier.weight(1f),
                     )
                     DashboardStatTile(
-                        label = "Cooks",
+                        label = stringResource(R.string.recipes_cooks),
                         value = recipeState.contributorSummaries.size.toString(),
                         containerColor = extended.honeyCard,
                         tag = "stat_contributors_count",
@@ -368,16 +370,16 @@ fun RecipeDashboardScreen(
                     onValueChange = { q -> onUpdateFilter { it.copy(searchQuery = q) } },
                     placeholder = {
                         Text(
-                            text = "Search recipes, ingredients, cuisine...",
+                            text = stringResource(R.string.recipes_search_hint),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search recipes") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.recipes_search)) },
                     trailingIcon = {
                         if (recipeState.filterState.searchQuery.isNotBlank()) {
                             IconButton(onClick = { onUpdateFilter { it.copy(searchQuery = "") } }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.recipes_clear_search))
                             }
                         }
                     },
@@ -402,7 +404,7 @@ fun RecipeDashboardScreen(
                         },
                         label = {
                             Text(
-                                text = if (activeCount > 0) "Filters ($activeCount)" else "Filters",
+                                text = if (activeCount > 0) stringResource(R.string.recipes_filters_count, activeCount) else stringResource(R.string.recipes_filters),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -541,7 +543,7 @@ fun RecipeDashboardScreen(
                         CircularProgressIndicator(color = extended.aiAccent)
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Syncing family recipes...",
+                            text = stringResource(R.string.recipes_syncing),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -553,7 +555,7 @@ fun RecipeDashboardScreen(
             if (!hasActiveFilterOrSearch && recipeState.recipes.isNotEmpty()) {
                 // Recently Added
                 item {
-                    SectionHeadingRow(title = "Recently Added")
+                    SectionHeadingRow(title = stringResource(R.string.recipes_recent))
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(recipeState.recentlyAddedRecipes, key = { "recent_${it.id}" }) { recipe ->
@@ -569,8 +571,8 @@ fun RecipeDashboardScreen(
                 if (favoriteRecipes.isNotEmpty()) {
                     item {
                         SectionHeadingRow(
-                            title = "Your Favourites (${favoriteRecipes.size})",
-                            actionLabel = "Filter",
+                            title = stringResource(R.string.recipes_your_favourites, favoriteRecipes.size),
+                            actionLabel = stringResource(R.string.recipes_apply_filter),
                             onAction = { onUpdateFilter { it.copy(favoritesOnly = true) } },
                         )
                         Spacer(Modifier.height(10.dp))
@@ -589,8 +591,8 @@ fun RecipeDashboardScreen(
                 if (recipeState.collections.isNotEmpty()) {
                     item {
                         SectionHeadingRow(
-                            title = "Recipe Collections",
-                            actionLabel = "See All",
+                            title = stringResource(R.string.recipes_collections),
+                            actionLabel = stringResource(R.string.recipes_see_all),
                             onAction = onOpenCollectionsTab,
                         )
                         Spacer(Modifier.height(10.dp))
@@ -632,7 +634,7 @@ fun RecipeDashboardScreen(
                 // Family Contributions (real contributor counts)
                 if (recipeState.contributorSummaries.isNotEmpty()) {
                     item {
-                        SectionHeadingRow(title = "Family Contributions")
+                        SectionHeadingRow(title = stringResource(R.string.recipes_contributions))
                         Spacer(Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -667,9 +669,9 @@ fun RecipeDashboardScreen(
                 ) {
                     Text(
                         text = if (hasActiveFilterOrSearch) {
-                            "Matching Recipes (${filteredRecipes.size})"
+                            stringResource(R.string.recipes_matching, filteredRecipes.size)
                         } else {
-                            "All Family Recipes (${filteredRecipes.size})"
+                            stringResource(R.string.recipes_all_family, filteredRecipes.size)
                         },
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -677,7 +679,7 @@ fun RecipeDashboardScreen(
                     )
                     if (hasActiveFilterOrSearch) {
                         TextButton(onClick = onResetFilters) {
-                            Text("Reset")
+                            Text(stringResource(R.string.recipes_reset))
                         }
                     }
                 }
@@ -689,17 +691,17 @@ fun RecipeDashboardScreen(
                     if (recipeState.recipes.isEmpty()) {
                         EmptyStateCard(
                             emoji = "🍲",
-                            title = "Your Family Cookbook is Ready",
+                            title = stringResource(R.string.recipes_empty_title),
                             subtitle = if (recipeState.canEditRecipes) {
-                                "Preserve your first family dish with structured ingredients, step timers, photos, and stories."
+                                stringResource(R.string.recipes_empty_editor)
                             } else {
-                                "No published recipes in this workspace yet. Ask an Owner or Editor to share the first dish!"
+                                stringResource(R.string.recipes_empty_viewer)
                             },
                             modifier = Modifier.testTag("empty_recipes_state"),
                             action = if (recipeState.canEditRecipes) {
                                 {
                                     PrimaryCoralButton(
-                                        text = "Add First Recipe",
+                                        text = stringResource(R.string.recipes_add_first),
                                         icon = Icons.Rounded.Add,
                                         onClick = onAddRecipeClick,
                                         tag = "empty_add_recipe_button",
@@ -710,12 +712,12 @@ fun RecipeDashboardScreen(
                     } else {
                         EmptyStateCard(
                             emoji = "🔍",
-                            title = "No Recipes Match",
-                            subtitle = "Try clearing a filter or broadening your search term.",
+                            title = stringResource(R.string.recipes_no_match),
+                            subtitle = stringResource(R.string.recipes_no_match_help),
                             modifier = Modifier.testTag("empty_filtered_recipes_state"),
                             action = {
                                 OutlinedButton(onClick = onResetFilters) {
-                                    Text("Reset Filters")
+                                    Text(stringResource(R.string.recipes_reset_filters))
                                 }
                             },
                         )

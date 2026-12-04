@@ -52,11 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.local.AppLanguageSettings
 import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.NotificationPreference
 import com.example.ui.components.ErrorBanner
@@ -66,9 +68,11 @@ import com.example.ui.components.StatusToastBanner
 import com.example.ui.theme.FamilyFeastThemeTokens
 import com.example.ui.theme.MotionTokens
 import com.example.ui.viewmodel.WorkspaceUiState
+import androidx.compose.ui.res.stringResource
+import com.example.R
 
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     uiState: WorkspaceUiState,
     onSavePreferences: (displayName: String, unitSystem: String, themeMode: String) -> Unit,
     onOpenWorkspaceSwitcher: () -> Unit,
@@ -88,10 +92,8 @@ fun SettingsScreen(
     authProviderLabel: String = if (isGuestMode) "Local Guest" else "Signed-in account",
     isEmailVerified: Boolean = true,
     isEmailPasswordAccount: Boolean = false,
-    onSendPasswordReset: (() -> Unit)? = null,
-    onResendVerification: (() -> Unit)? = null,
     onBuildExportData: (() -> String)? = null,
-    onDeleteAccount: (() -> Unit)? = null,
+    account: AccountManagement? = null,
 ) {
     val profile = uiState.profile
     val ext = uiState.extendedPreferences
@@ -207,17 +209,15 @@ fun SettingsScreen(
             )
 
             AccountSettingsPage.SECURITY -> SecurityPrivacySettingsPage(
+                account = account,
                 uiState = uiState,
                 isGuestMode = isGuestMode,
                 authProviderLabel = authProviderLabel,
                 isEmailVerified = isEmailVerified,
                 isEmailPasswordAccount = isEmailPasswordAccount,
-                onSendPasswordReset = onSendPasswordReset,
-                onResendVerification = onResendVerification,
                 onBuildExportData = onBuildExportData ?: {
                     "Family Feast Export\nUser: ${profile?.displayName.orEmpty()} (${profile?.email.orEmpty()})\nKitchen: ${uiState.activeFamily?.name.orEmpty()}\nTheme: ${profile?.themeMode ?: "system"}\nDietary Style: ${ext.dietaryStyle}"
                 },
-                onDeleteAccount = onDeleteAccount,
                 onSignOutClick = onSignOutClick,
                 onBack = { activePage = AccountSettingsPage.MAIN },
                 onClearMessages = onClearMessages,
@@ -267,7 +267,7 @@ private fun AccountSettingsMainPage(
     ) {
         item {
             Text(
-                text = "Account",
+                text = stringResource(R.string.settings_account_heading),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
@@ -339,8 +339,8 @@ private fun AccountSettingsMainPage(
                         KitchenStatusBadge(
                             text = when {
                                 isGuestMode -> "Local Guest Session"
-                                verifiedState -> "Verified account"
-                                else -> "Verification pending"
+                                verifiedState -> stringResource(R.string.settings_verified)
+                                else -> stringResource(R.string.settings_unverified)
                             },
                             icon = if (verifiedState) Icons.Rounded.VerifiedUser else Icons.Rounded.WarningAmber,
                             containerColor = when {
@@ -422,9 +422,9 @@ private fun AccountSettingsMainPage(
                     Column {
                         SettingsMenuRow(
                             icon = Icons.Rounded.PersonOutline,
-                            title = "Personal Information",
-                            subtitle = "Name, email, phone, language & region",
-                            valueText = ext.preferredLanguage,
+                            title = stringResource(R.string.settings_personal),
+                            subtitle = stringResource(R.string.settings_personal_summary),
+                            valueText = stringResource(AppLanguageSettings.selected(LocalContext.current).label),
                             onClick = { onNavigate(AccountSettingsPage.PERSONAL) },
                             tag = "settings_row_personal",
                         )
@@ -485,8 +485,8 @@ private fun AccountSettingsMainPage(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SettingsMenuRow(
                             icon = Icons.Rounded.Palette,
-                            title = "Appearance & Accessibility",
-                            subtitle = "Theme, text scaling & reduced motion",
+                            title = stringResource(R.string.settings_appearance),
+                            subtitle = stringResource(R.string.settings_appearance_summary),
                             valueText = (profile?.themeMode ?: "system").replaceFirstChar { it.uppercase() },
                             onClick = { onNavigate(AccountSettingsPage.APPEARANCE) },
                             tag = "settings_row_appearance",
@@ -522,8 +522,8 @@ private fun AccountSettingsMainPage(
                     Column {
                         SettingsMenuRow(
                             icon = Icons.Rounded.Security,
-                            title = "Security & Privacy",
-                            subtitle = "Password, verification, data export & account",
+                            title = stringResource(R.string.settings_manage_account),
+                            subtitle = stringResource(R.string.settings_security_summary),
                             onClick = { onNavigate(AccountSettingsPage.SECURITY) },
                             tag = "settings_row_security",
                         )
@@ -555,7 +555,7 @@ private fun AccountSettingsMainPage(
                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isGuestMode) "Exit Guest Mode" else "Logout",
+                    text = if (isGuestMode) stringResource(R.string.settings_exit_guest) else stringResource(R.string.settings_logout),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

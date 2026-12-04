@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -85,7 +86,7 @@ fun FamilyOnboardingScreen(
     AuthFrame {
         FeastWordmark()
         Spacer(Modifier.height(15.dp))
-        AuthHeading("Welcome, $firstName!", "Create a family kitchen or join one with an invitation.")
+        AuthHeading(stringResource(R.string.onboarding_welcome, firstName), stringResource(R.string.onboarding_subtitle))
         Spacer(Modifier.height(12.dp))
         Image(
             painter = painterResource(R.drawable.auth_pasta_hero),
@@ -105,13 +106,13 @@ fun FamilyOnboardingScreen(
             Spacer(Modifier.height(10.dp))
         }
         AuthButton(
-            label = "Create Family Workspace",
+            label = stringResource(R.string.onboarding_create),
             onClick = onCreateFamilyClick,
             busy = uiState.isMutating,
             modifier = Modifier.testTag("onboarding_create_family_button"),
         )
         AuthTextLink(
-            label = "Join with Invite Code",
+            label = stringResource(R.string.onboarding_join),
             onClick = onJoinByCodeClick,
             enabled = !uiState.isMutating,
             tag = "onboarding_join_code_button",

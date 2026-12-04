@@ -68,7 +68,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ai.PantryItem
 import com.example.core.RecipeEngine
 import com.example.core.SmartKitchenEngine
@@ -201,7 +203,7 @@ fun SmartKitchenHubScreen(
                     Text(
                         text = when {
                             showStandalonePlannerHeader -> "Meal Planner"
-                            kitchenState.activeSection == SmartKitchenSection.OVERVIEW -> "Smart Kitchen"
+                            kitchenState.activeSection == SmartKitchenSection.OVERVIEW -> stringResource(R.string.kitchen_hub_title)
                             else -> kitchenState.activeSection.label
                         },
                         style = MaterialTheme.typography.headlineLarge,
@@ -213,7 +215,7 @@ fun SmartKitchenHubScreen(
                         text = when {
                             showStandalonePlannerHeader -> "Plan meals, scale servings & build grocery lists"
                             kitchenState.activeSection == SmartKitchenSection.OVERVIEW ->
-                                "Ingredients, smart matches & daily kitchen workflow"
+                                stringResource(R.string.kitchen_hub_subtitle)
                             kitchenState.activeSection == SmartKitchenSection.PANTRY ->
                                 "Track stock, categories, storage & expiry reminders"
                             kitchenState.activeSection == SmartKitchenSection.SHOPPING ->

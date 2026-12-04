@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.core.content.edit
 
 data class VoiceLanguageOption(
     val tag: String,
@@ -34,6 +35,23 @@ class VoiceInputController(
             VoiceLanguageOption("it-IT", "Italian"),
             VoiceLanguageOption("de-DE", "German"),
         )
+
+        fun preferredLanguage(context: Context): String {
+            val saved = context.getSharedPreferences("voice_preferences", Context.MODE_PRIVATE)
+                .getString("input_language", null)
+            SUPPORTED_LANGUAGES.firstOrNull { it.tag == saved }?.let { return it.tag }
+
+            val locale = context.resources.configuration.locales[0]
+            return SUPPORTED_LANGUAGES.firstOrNull { it.tag == locale.toLanguageTag() }?.tag
+                ?: SUPPORTED_LANGUAGES.firstOrNull { it.tag.substringBefore('-') == locale.language }?.tag
+                ?: "en-US"
+        }
+
+        fun savePreferredLanguage(context: Context, tag: String) {
+            if (SUPPORTED_LANGUAGES.none { it.tag == tag }) return
+            context.getSharedPreferences("voice_preferences", Context.MODE_PRIVATE)
+                .edit { putString("input_language", tag) }
+        }
     }
 
     private var speechRecognizer: SpeechRecognizer? = null

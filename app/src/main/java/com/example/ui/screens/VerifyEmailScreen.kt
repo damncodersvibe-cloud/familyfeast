@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 
 @Composable
 internal fun VerifyEmailScreen(
@@ -25,8 +27,8 @@ internal fun VerifyEmailScreen(
     BackHandler { if (!busy) onSignOut() }
     AuthFrame {
         AuthFormHeader(
-            title = "Verify your email",
-            subtitle = "Open the verification link for $email, then return here.",
+            title = stringResource(R.string.auth_verify_title),
+            subtitle = stringResource(R.string.auth_verify_help, email),
             onBack = onSignOut,
             enabled = !busy,
             extra = { MailIllustration() },
@@ -39,9 +41,9 @@ internal fun VerifyEmailScreen(
         ) {
             AuthMessage(error)
             AuthMessage(notice, error = false)
-            AuthButton("I've verified my email", onCheck, busy = busy)
-            AuthTextLink("Resend verification email", onResend, enabled = !busy)
-            AuthTextLink("Log out", onSignOut, enabled = !busy)
+            AuthButton(stringResource(R.string.auth_verify_done), onCheck, busy = busy)
+            AuthTextLink(stringResource(R.string.auth_verify_resend), onResend, enabled = !busy)
+            AuthTextLink(stringResource(R.string.settings_logout), onSignOut, enabled = !busy)
         }
     }
 }

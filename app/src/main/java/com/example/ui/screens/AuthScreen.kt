@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -172,11 +173,11 @@ private fun Welcome(onGetStarted: () -> Unit, onLogin: () -> Unit, enabled: Bool
 
     FeastWordmark(large = true)
     Spacer(Modifier.height(16.dp))
-    Text("Cook • Share • Enjoy", fontWeight = FontWeight.Bold, color = AuthColors.DeepPurple)
+    Text(stringResource(R.string.auth_tagline), fontWeight = FontWeight.Bold, color = AuthColors.DeepPurple)
     Spacer(Modifier.height(19.dp))
     AuthHeading(
-        title = "Delicious Recipes\nfor Every Family!",
-        subtitle = "Discover tasty recipes, create your own and make cooking fun together!",
+        title = stringResource(R.string.auth_welcome_title),
+        subtitle = stringResource(R.string.auth_welcome_subtitle),
         large = true,
     )
     Spacer(Modifier.height(10.dp))
@@ -191,13 +192,17 @@ private fun Welcome(onGetStarted: () -> Unit, onLogin: () -> Unit, enabled: Bool
         )
         Image(
             painter = painterResource(R.drawable.auth_pasta_hero),
-            contentDescription = "Tomato and basil spaghetti",
+            contentDescription = stringResource(R.string.auth_food_description),
             modifier = Modifier.fillMaxWidth().offset(y = foodOffset),
         )
     }
     Spacer(Modifier.height(8.dp))
-    AuthButton("Get Started", onGetStarted, enabled = enabled, modifier = Modifier.testTag("get_started_button"))
-    AuthTextLink("Already have an account?  Login", onLogin, enabled, tag = "welcome_login", accent = "Login")
+    AuthButton(stringResource(R.string.auth_get_started), onGetStarted, enabled = enabled, modifier = Modifier.testTag("get_started_button"))
+    val loginLabel = stringResource(R.string.auth_login)
+    AuthTextLink(
+        stringResource(R.string.auth_existing_account, loginLabel), onLogin, enabled,
+        tag = "welcome_login", accent = loginLabel,
+    )
 }
 
 @Composable
@@ -221,7 +226,7 @@ private fun CredentialsPage(
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(true) }
-    var validation by remember { mutableStateOf<String?>(null) }
+    var validation by remember { mutableStateOf<Int?>(null) }
     val focus = LocalFocusManager.current
 
     fun clearError() {
@@ -230,29 +235,29 @@ private fun CredentialsPage(
     }
 
     AuthFormHeader(
-        title = if (registering) "Create Account" else "Welcome Back!",
-        subtitle = if (registering) "Join our foodie community!" else "Sign in to continue your recipe journey.",
+        title = if (registering) stringResource(R.string.auth_create_account) else stringResource(R.string.auth_welcome_back),
+        subtitle = if (registering) stringResource(R.string.auth_register_subtitle) else stringResource(R.string.auth_login_subtitle),
         onBack = onBack,
         enabled = !busy,
     )
     Spacer(Modifier.height(11.dp))
     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
         if (registering) {
-            AuthInput("Full Name", name, Icons.Rounded.PersonOutline, enabled = !busy) {
+            AuthInput(stringResource(R.string.auth_full_name), name, Icons.Rounded.PersonOutline, enabled = !busy) {
                 name = it.take(80)
                 clearError()
             }
         }
-        AuthInput("Email Address", email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
+        AuthInput(stringResource(R.string.auth_email), email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
             onEmailChange(it)
             clearError()
         }
-        AuthInput("Password", password, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
+        AuthInput(stringResource(R.string.auth_password), password, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
             password = it
             clearError()
         }
         if (registering) {
-            AuthInput("Confirm Password", confirmation, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
+            AuthInput(stringResource(R.string.auth_confirm_password), confirmation, Icons.Rounded.Lock, KeyboardType.Password, enabled = !busy) {
                 confirmation = it
                 clearError()
             }
@@ -277,23 +282,23 @@ private fun CredentialsPage(
                         enabled = !busy,
                         colors = CheckboxDefaults.colors(checkedColor = AuthColors.Purple, uncheckedColor = AuthColors.Muted),
                     )
-                    Text("Remember Me", fontSize = 13.sp)
+                    Text(stringResource(R.string.auth_remember_me), fontSize = 13.sp)
                 }
-                AuthTextLink("Forgot Password?", onReset, !busy)
+                AuthTextLink(stringResource(R.string.auth_forgot_password), onReset, !busy)
             }
         }
-        AuthMessage(validation ?: serverError)
+        AuthMessage(validation?.let { stringResource(it) } ?: serverError)
         AuthButton(
-            label = if (registering) "Create Account" else "Login",
+            label = if (registering) stringResource(R.string.auth_create_account) else stringResource(R.string.auth_login),
             onClick = {
                 val address = email.trim()
                 val fullName = name.trim()
                 validation = when {
-                    registering && fullName.isEmpty() -> "Enter your full name."
-                    !isAuthEmail(address) -> "Enter a valid email address."
-                    password.isEmpty() -> "Enter your password."
-                    registering && password.length < 6 -> "Use at least 6 characters."
-                    registering && password != confirmation -> "The passwords must match."
+                    registering && fullName.isEmpty() -> R.string.auth_enter_name
+                    !isAuthEmail(address) -> R.string.account_invalid_email
+                    password.isEmpty() -> R.string.auth_enter_password
+                    registering && password.length < 6 -> R.string.auth_weak_password
+                    registering && password != confirmation -> R.string.auth_password_mismatch
                     else -> null
                 }
                 if (validation == null) {
@@ -308,16 +313,17 @@ private fun CredentialsPage(
         )
         SocialSignIn(onGoogle, onApple, busy)
     }
+    val nextLabel = stringResource(if (registering) R.string.auth_login else R.string.auth_create_account)
     AuthTextLink(
-        if (registering) "Already have an account?  Login" else "Don’t have an account?  Create Account",
+        stringResource(if (registering) R.string.auth_existing_account else R.string.auth_registration_link, nextLabel),
         onSwitchPage,
         !busy,
         tag = if (registering) "register_login" else "login_register",
-        accent = if (registering) "Login" else "Create Account",
+        accent = nextLabel,
         accentColor = if (registering) AuthColors.Purple else AuthColors.PinkButton,
     )
     if (!registering) {
-        AuthTextLink("Continue as Guest", onGuest, !busy, tag = "continue_as_guest_button")
+        AuthTextLink(stringResource(R.string.auth_guest), onGuest, !busy, tag = "continue_as_guest_button")
     }
 }
 
@@ -332,11 +338,11 @@ private fun ResetPage(
     onSubmit: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var validation by remember { mutableStateOf<String?>(null) }
+    var validation by remember { mutableStateOf<Int?>(null) }
     val focus = LocalFocusManager.current
     AuthFormHeader(
-        title = "Forgot Password?",
-        subtitle = "No worries! We'll help you reset it.",
+        title = stringResource(R.string.auth_forgot_password),
+        subtitle = stringResource(R.string.auth_reset_subtitle),
         onBack = onBack,
         enabled = !busy,
         extra = { MailIllustration() },
@@ -344,19 +350,19 @@ private fun ResetPage(
     Spacer(Modifier.height(16.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         if (notice == null) {
-            AuthInput("Email Address", email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
+            AuthInput(stringResource(R.string.auth_email), email, Icons.Rounded.Email, KeyboardType.Email, enabled = !busy) {
                 onEmailChange(it)
                 validation = null
                 onClearError()
             }
-            AuthMessage(validation ?: error)
-            AuthButton("Send Reset Link", onClick = {
+            AuthMessage(validation?.let { stringResource(it) } ?: error)
+            AuthButton(stringResource(R.string.account_send_reset), onClick = {
                 val address = email.trim()
                 if (isAuthEmail(address)) {
                     focus.clearFocus()
                     onSubmit(address)
                 } else {
-                    validation = "Enter a valid email address."
+                    validation = R.string.account_invalid_email
                 }
             }, busy = busy)
         } else {
@@ -364,7 +370,7 @@ private fun ResetPage(
         }
     }
     Spacer(Modifier.height(8.dp))
-    AuthTextLink("Back to Login", onBack, !busy)
+    AuthTextLink(stringResource(R.string.auth_back_to_login), onBack, !busy)
 }
 
 @Composable
@@ -381,7 +387,7 @@ internal fun AuthFormHeader(
             enabled = enabled,
             modifier = Modifier.align(Alignment.TopStart).offset(x = (-10).dp),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = AuthColors.DeepPurple)
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.auth_back), tint = AuthColors.DeepPurple)
         }
         Box(modifier = Modifier.align(Alignment.Center)) { FeastWordmark() }
     }
@@ -431,7 +437,7 @@ private fun AuthInput(
                 IconButton(onClick = { visible = !visible }, enabled = enabled) {
                     Icon(
                         if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (visible) "Hide $label" else "Show $label",
+                        contentDescription = stringResource(if (visible) R.string.auth_hide_password else R.string.auth_show_password, label),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -474,10 +480,10 @@ private fun PasswordStrength(password: String) {
         password.length >= 8 && categories >= 2 -> 2
         else -> 1
     }
-    val label = listOf("Weak", "Fair", "Strong")[strength - 1]
+    val label = stringResource(listOf(R.string.auth_strength_weak, R.string.auth_strength_fair, R.string.auth_strength_strong)[strength - 1])
     val color = listOf(AuthColors.Error, AuthColors.DeepPurple, AuthColors.Success)[strength - 1]
     Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
-        Text("Password strength · $label", fontSize = 12.sp, color = color)
+        Text(stringResource(R.string.auth_password_strength, label), fontSize = 12.sp, color = color)
         LinearProgressIndicator(
             progress = { strength / 3f },
             modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
@@ -495,7 +501,7 @@ private fun SocialSignIn(onGoogle: (() -> Unit)?, onApple: (() -> Unit)?, busy: 
         modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp, horizontal = 22.dp),
     ) {
         HorizontalDivider(Modifier.weight(1f), color = AuthColors.Line)
-        Text("OR", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.auth_or), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         HorizontalDivider(Modifier.weight(1f), color = AuthColors.Line)
     }
     ProviderButton("Google", onGoogle, busy, "google_sign_in_button") { GoogleMark() }
@@ -504,11 +510,11 @@ private fun SocialSignIn(onGoogle: (() -> Unit)?, onApple: (() -> Unit)?, busy: 
     }
     if (onApple == null || onGoogle == null) {
         val provider = when {
-            onApple == null && onGoogle == null -> "Google and Apple sign-in are"
-            onApple == null -> "Apple sign-in is"
-            else -> "Google sign-in is"
+            onApple == null && onGoogle == null -> R.string.auth_providers_unavailable
+            onApple == null -> R.string.auth_apple_unavailable
+            else -> R.string.auth_google_unavailable
         }
-        Text("$provider unavailable in this build.", color = AuthColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(provider), color = AuthColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -534,7 +540,7 @@ private fun ProviderButton(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
             icon()
-            Text("Continue with $provider", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.auth_continue_with, provider), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,6 +30,7 @@ import com.example.data.auth.findActivity
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.data.auth.signOutUser
 import com.example.data.local.ActiveWorkspaceStore
+import com.example.data.local.AppLanguageSettings
 import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
@@ -39,6 +41,7 @@ import com.example.data.model.RecipeDraftInput
 import com.example.data.model.RecipeSortOption
 import com.example.data.model.RecipeVersion
 import com.example.data.model.ShoppingItem
+import com.example.data.repository.AccountHasWorkspacesException
 import com.example.data.repository.CookingSessionRepository
 import com.example.data.repository.FamilyWorkspaceRepository
 import com.example.data.repository.RecipeRepository
@@ -47,14 +50,13 @@ import com.example.ui.FamilyFeastAppShell
 import com.example.ui.RecipeShellActions
 import com.example.ui.WorkspaceShellActions
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AccountManagement
 import com.example.ui.screens.VerifyEmailScreen
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
-import android.widget.Toast
 import com.example.data.model.ExtendedUserPreferences
 import com.google.firebase.auth.FirebaseAuthException
-import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -84,11 +86,16 @@ const val ROUTE_MEMBERS = "members"
 const val ROUTE_SETTINGS = "settings"
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageSettings.wrapLegacyContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // CRITICAL: Initialize Firebase App Check BEFORE enableEdgeToEdge, setContent, or ViewModels.
         configureAppCheck(this, intent)
         EmailSessionPreference.initialize(applicationContext, Firebase.auth)
+        Firebase.auth.setLanguageCode(resources.configuration.locales[0].language)
         enableEdgeToEdge()
 
         setContent {
@@ -133,6 +140,9 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
     var authError by remember { mutableStateOf<String?>(null) }
 
     var authNotice by remember { mutableStateOf<String?>(null) }
+    var accountBusy by remember { mutableStateOf(false) }
+    var accountError by remember { mutableStateOf<String?>(null) }
+    var accountNotice by remember { mutableStateOf<String?>(null) }
     var emailVerified by remember { mutableStateOf(currentUser?.isEmailVerified == true) }
 
     fun runAuthAction(
@@ -150,7 +160,7 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                 throw error
             } catch (error: Exception) {
                 if ((error as? FirebaseAuthException)?.errorCode != "ERROR_WEB_CONTEXT_CANCELED") {
-                    authError = providerError ?: emailAuthErrorMessage(error)
+                    authError = providerError ?: emailAuthErrorMessage(context, error)
                 }
             } finally {
                 isSigningIn = false
@@ -168,9 +178,44 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    fun clearAccountMessages() {
+        accountError = null
+        accountNotice = null
+    }
+
+    fun runAccountAction(action: suspend () -> Int?) {
+        if (accountBusy || isSigningOut) return
+        clearAccountMessages()
+        accountBusy = true
+        scope.launch {
+            try {
+                accountNotice = action()?.let(context::getString)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val message = when {
+                    error is AccountHasWorkspacesException -> R.string.account_workspaces_remaining
+                    error is FirebaseNetworkException -> R.string.account_network_error
+                    error is FirebaseTooManyRequestsException -> R.string.account_too_many_requests
+                    error is FirebaseAuthException -> when (error.errorCode) {
+                        "ERROR_REQUIRES_RECENT_LOGIN" -> R.string.account_sign_in_again
+                        "ERROR_EMAIL_ALREADY_IN_USE" -> R.string.account_email_in_use
+                        "ERROR_INVALID_EMAIL" -> R.string.account_invalid_email
+                        else -> R.string.account_unavailable
+                    }
+                    else -> R.string.account_unavailable
+                }
+                accountError = context.getString(message)
+            } finally {
+                accountBusy = false
+            }
+        }
+    }
+
     fun launchSignOut(uid: String) {
         if (isSigningOut) return
         isSigningOut = true
+        clearAccountMessages()
         authError = null
         authNotice = null
         signOutUser(
@@ -184,7 +229,7 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
         )
     }
 
-    val appleError = "Could not sign in with Apple. Check your connection and try again."
+    val appleError = context.getString(R.string.auth_apple_retry)
     if (BuildConfig.APPLE_SIGN_IN_ENABLED) {
         LaunchedEffect(Unit) {
             Firebase.auth.pendingAuthResult?.let { result ->
@@ -251,14 +296,14 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                             signedInUser.getIdToken(true).await()
                             emailVerified = true
                         } else {
-                            authNotice = "Verification is still pending. Open the link in your email and try again."
+                            authNotice = context.getString(R.string.auth_verify_pending)
                         }
                     }
                 },
                 onResend = {
                     runAuthAction {
                         signedInUser.sendEmailVerification().await()
-                        authNotice = "Verification email sent. Check your inbox and spam folder."
+                        authNotice = context.getString(R.string.auth_verify_sent)
                     }
                 },
                 onSignOut = { launchSignOut(signedInUser.uid) },
@@ -269,7 +314,7 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
             // Scope all authenticated UI state & ViewModels to uid so user switch or sign-out drops stale listeners
             key(signedInUser.uid) {
                 val workspaceViewModel: WorkspaceViewModel = viewModel(
-                    key = "ws_${signedInUser.uid}",
+                    key = "ws_${signedInUser.uid}_${signedInUser.email.orEmpty()}",
                     factory = WorkspaceViewModel.Factory(
                         uid = signedInUser.uid,
                         email = signedInUser.email.orEmpty(),
@@ -316,55 +361,35 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                     authProviderLabel = authProviderLabel,
                     isEmailVerified = signedInUser.isEmailVerified || emailVerified,
                     isEmailPasswordAccount = isEmailPasswordAccount,
-                    onSendPasswordReset = if (isEmailPasswordAccount && !signedInUser.email.isNullOrBlank()) {
-                        {
-                            val email = signedInUser.email.orEmpty()
-                            scope.launch {
-                                runCatching { Firebase.auth.sendPasswordResetEmail(email).await() }
-                                    .onSuccess {
-                                        Toast.makeText(context, "Password reset email sent to $email.", Toast.LENGTH_LONG).show()
-                                    }
-                                    .onFailure { err ->
-                                        val msg = (err as? Exception)?.let { emailAuthErrorMessage(it) }
-                                            ?: "Could not send password reset email."
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    }
-                            }
-                        }
-                    } else null,
-                    onResendVerification = if (isEmailPasswordAccount && !signedInUser.isEmailVerified) {
-                        {
-                            scope.launch {
-                                runCatching { signedInUser.sendEmailVerification().await() }
-                                    .onSuccess {
-                                        Toast.makeText(context, "Verification email sent.", Toast.LENGTH_LONG).show()
-                                    }
-                                    .onFailure { err ->
-                                        val msg = (err as? Exception)?.let { emailAuthErrorMessage(it) }
-                                            ?: "Could not send verification email."
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    }
-                            }
-                        }
-                    } else null,
-                    onDeleteAccount = {
-                        scope.launch {
-                            runCatching {
-                                signedInUser.delete().await()
-                                workspaceStore.clearForUser(signedInUser.uid)
-                                currentUser = null
-                            }.onFailure { err ->
-                                val msg = if (err is FirebaseAuthRecentLoginRequiredException) {
-                                    "Please sign out and sign in again before deleting your account."
-                                } else {
-                                    (err as? Exception)?.let { emailAuthErrorMessage(it) }
-                                        ?: "Could not delete your account right now."
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
                     onSignOut = { launchSignOut(signedInUser.uid) },
+                    account = AccountManagement(
+                        email = signedInUser.email.orEmpty(),
+                        emailVerified = emailVerified,
+                        usesPassword = signedInUser.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID },
+                        busy = accountBusy || isSigningOut,
+                        error = accountError,
+                        notice = accountNotice,
+                        clearMessages = ::clearAccountMessages,
+                        changeEmail = { email ->
+                            runAccountAction {
+                                signedInUser.verifyBeforeUpdateEmail(email).await()
+                                R.string.account_email_link_sent
+                            }
+                        },
+                        sendPasswordReset = {
+                            runAccountAction {
+                                Firebase.auth.sendPasswordResetEmail(checkNotNull(signedInUser.email)).await()
+                                R.string.account_reset_sent
+                            }
+                        },
+                        deleteAccount = {
+                            runAccountAction {
+                                workspaceRepository.deletePersonalAccount(signedInUser)
+                                launchSignOut(signedInUser.uid)
+                                null
+                            }
+                        },
+                    ),
                 )
             }
         }
@@ -450,9 +475,9 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                         }
                         user.sendEmailVerification().await()
                         authNotice = if (profileUpdated) {
-                            "Verification email sent. Check your inbox and spam folder."
+                            context.getString(R.string.auth_verify_sent)
                         } else {
-                            "Verification email sent. You can add your name in Settings after verifying."
+                            context.getString(R.string.auth_verify_set_name_later)
                         }
                     }
                 },
@@ -463,7 +488,7 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
                         } catch (_: FirebaseAuthInvalidUserException) {
                             // Show the same result for unknown and registered addresses.
                         }
-                        authNotice = "If an account exists for this address, a reset link will arrive by email."
+                        authNotice = context.getString(R.string.auth_reset_neutral)
                     }
                 },
                 resetNotice = authNotice,
@@ -482,20 +507,20 @@ private fun FamilyFeastRoot(workspaceStore: ActiveWorkspaceStore) {
     }
 }
 
-private fun emailAuthErrorMessage(error: Exception): String = when (error) {
-    is FirebaseNetworkException -> "Could not connect. Check your internet connection and try again."
-    is FirebaseTooManyRequestsException -> "Too many attempts. Wait a few minutes and try again."
+private fun emailAuthErrorMessage(context: Context, error: Exception): String = when (error) {
+    is FirebaseNetworkException -> context.getString(R.string.account_network_error)
+    is FirebaseTooManyRequestsException -> context.getString(R.string.account_too_many_requests)
     is FirebaseAuthException -> when (error.errorCode) {
-        "ERROR_INVALID_EMAIL" -> "Enter a valid email address."
-        "ERROR_EMAIL_ALREADY_IN_USE" -> "This email is already in use. Try signing in or resetting your password."
+        "ERROR_INVALID_EMAIL" -> context.getString(R.string.account_invalid_email)
+        "ERROR_EMAIL_ALREADY_IN_USE" -> context.getString(R.string.auth_email_already_used)
         "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND",
-        "ERROR_INVALID_LOGIN_CREDENTIALS", "ERROR_USER_DISABLED" -> "Could not sign in with that email and password."
+        "ERROR_INVALID_LOGIN_CREDENTIALS", "ERROR_USER_DISABLED" -> context.getString(R.string.auth_invalid_login)
         "ERROR_WEAK_PASSWORD", "ERROR_PASSWORD_DOES_NOT_MEET_REQUIREMENTS" ->
-            "Choose a stronger password with upper- and lowercase letters, numbers, and symbols."
-        "ERROR_OPERATION_NOT_ALLOWED" -> "Email and password authentication is unavailable. Contact the app administrator."
-        else -> "Could not complete this request. Please try again."
+            context.getString(R.string.auth_stronger_password)
+        "ERROR_OPERATION_NOT_ALLOWED" -> context.getString(R.string.auth_email_unavailable)
+        else -> context.getString(R.string.account_unavailable)
     }
-    else -> "Could not complete this request. Please try again."
+    else -> context.getString(R.string.account_unavailable)
 }
 
 @Composable
@@ -508,10 +533,8 @@ private fun AuthenticatedAppShell(
     authProviderLabel: String,
     isEmailVerified: Boolean,
     isEmailPasswordAccount: Boolean,
-    onSendPasswordReset: (() -> Unit)?,
-    onResendVerification: (() -> Unit)?,
-    onDeleteAccount: (() -> Unit)?,
     onSignOut: () -> Unit,
+    account: AccountManagement,
 ) {
     val uiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
     val recipeUiState by recipeViewModel.uiState.collectAsStateWithLifecycle()
@@ -621,9 +644,7 @@ private fun AuthenticatedAppShell(
         authProviderLabel = authProviderLabel,
         isEmailVerified = isEmailVerified,
         isEmailPasswordAccount = isEmailPasswordAccount,
-        onSendPasswordReset = onSendPasswordReset,
-        onResendVerification = onResendVerification,
-        onDeleteAccount = onDeleteAccount,
+        account = account,
     )
 }
 

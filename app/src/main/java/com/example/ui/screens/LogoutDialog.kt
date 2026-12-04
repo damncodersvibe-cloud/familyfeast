@@ -28,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.ui.theme.FamilyFeastThemeTokens
 
 @Composable
@@ -65,15 +67,15 @@ internal fun LogoutDialog(isGuest: Boolean, busy: Boolean, onCancel: () -> Unit,
                     )
                 }
                 Text(
-                    text = if (isGuest) "Exit Guest Mode?" else "Log Out?",
+                    text = if (isGuest) stringResource(R.string.logout_guest_title) else stringResource(R.string.logout_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = if (isGuest) "End this guest session and return to Family Feast?"
-                    else "Are you sure you want to log out from Family Feast?",
+                    text = if (isGuest) stringResource(R.string.logout_guest_confirm)
+                    else stringResource(R.string.logout_confirm),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -92,7 +94,7 @@ internal fun LogoutDialog(isGuest: Boolean, busy: Boolean, onCancel: () -> Unit,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Text("Cancel", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                        Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = onConfirm,
@@ -105,7 +107,7 @@ internal fun LogoutDialog(isGuest: Boolean, busy: Boolean, onCancel: () -> Unit,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("confirm_logout"),
                     ) {
                         Text(
-                            text = if (isGuest) "Exit" else "Logout",
+                            text = if (isGuest) stringResource(R.string.settings_exit) else stringResource(R.string.settings_logout),
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
                         )

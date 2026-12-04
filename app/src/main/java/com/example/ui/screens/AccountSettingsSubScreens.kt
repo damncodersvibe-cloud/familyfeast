@@ -54,7 +54,6 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,6 +84,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.data.model.DefaultMealCategories
+import com.example.data.auth.findActivity
+import com.example.data.local.AppLanguage
+import com.example.data.local.AppLanguageSettings
 import com.example.data.model.ExtendedUserPreferences
 import com.example.data.model.NotificationPreference
 import com.example.data.model.RecipeCatalog
@@ -95,6 +97,8 @@ import com.example.ui.components.RoleBadge
 import com.example.ui.components.StatusToastBanner
 import com.example.ui.theme.FamilyFeastThemeTokens
 import com.example.ui.viewmodel.WorkspaceUiState
+import androidx.compose.ui.res.stringResource
+import com.example.R
 
 enum class AccountSettingsPage(val title: String) {
     MAIN("Account & Settings"),
@@ -283,22 +287,21 @@ internal fun PersonalInfoSettingsPage(
     val ext = uiState.extendedPreferences
     var fullName by remember(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
     var phone by remember(ext.phoneNumber) { mutableStateOf(ext.phoneNumber) }
-    var language by remember(ext.preferredLanguage) { mutableStateOf(ext.preferredLanguage) }
     var region by remember(ext.countryRegion) { mutableStateOf(ext.countryRegion) }
 
     SettingsSubPageScaffold(
-        title = AccountSettingsPage.PERSONAL.title,
+        title = stringResource(R.string.settings_personal),
         uiState = uiState,
         onBack = onBack,
         onClearMessages = onClearMessages,
         bottomPadding = bottomPadding,
     ) {
         item {
-            SettingsSectionCard(title = "Identity") {
+            SettingsSectionCard(title = stringResource(R.string.settings_profile)) {
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { if (it.length <= 80) fullName = it },
-                    label = { Text("Full name") },
+                    label = { Text(stringResource(R.string.settings_display_name)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -308,8 +311,8 @@ internal fun PersonalInfoSettingsPage(
                     value = profile?.email.orEmpty(),
                     onValueChange = {},
                     enabled = false,
-                    label = { Text("Email address") },
-                    supportingText = { Text("Managed by your sign-in account") },
+                    label = { Text(stringResource(R.string.auth_email)) },
+                    supportingText = { Text(stringResource(R.string.settings_managed_email)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -329,22 +332,10 @@ internal fun PersonalInfoSettingsPage(
                 )
             }
         }
-        item {
-            SettingsSectionCard(title = "Preferred Language") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExtendedUserPreferences.languageOptions.forEach { lang ->
-                        FilterChip(
-                            selected = language == lang,
-                            onClick = { language = lang },
-                            label = { Text(lang) },
-                        )
-                    }
-                }
-            }
-        }
+        item { AppLanguagePicker(enabled = !uiState.isMutating) }
         item {
             PrimaryCoralButton(
-                text = "Save Personal Info",
+                text = stringResource(R.string.settings_save_profile),
                 icon = Icons.Rounded.Check,
                 enabled = fullName.trim().isNotEmpty(),
                 isLoading = uiState.isMutating,
@@ -353,7 +344,6 @@ internal fun PersonalInfoSettingsPage(
                         fullName.trim(),
                         ext.copy(
                             phoneNumber = phone.trim(),
-                            preferredLanguage = language,
                             countryRegion = region.trim(),
                         ),
                     )
@@ -890,10 +880,9 @@ internal fun AppearanceAccessibilityPage(
     var themeMode by remember(profile?.themeMode) { mutableStateOf(profile?.themeMode ?: "system") }
     var textScale by remember(ext.textScaleMultiplier) { mutableStateOf(ext.textScaleMultiplier) }
     var reducedMotion by remember(ext.reducedMotion) { mutableStateOf(ext.reducedMotion) }
-    var language by remember(ext.preferredLanguage) { mutableStateOf(ext.preferredLanguage) }
 
     SettingsSubPageScaffold(
-        title = AccountSettingsPage.APPEARANCE.title,
+        title = stringResource(R.string.settings_appearance),
         uiState = uiState,
         onBack = onBack,
         onClearMessages = onClearMessages,
@@ -906,7 +895,7 @@ internal fun AppearanceAccessibilityPage(
                         selected = themeMode == "light",
                         onClick = {
                             themeMode = "light"
-                            onSaveAppearance("light", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion, preferredLanguage = language))
+                            onSaveAppearance("light", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion))
                         },
                         leadingIcon = { Icon(Icons.Rounded.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("Light") },
@@ -916,7 +905,7 @@ internal fun AppearanceAccessibilityPage(
                         selected = themeMode == "dark",
                         onClick = {
                             themeMode = "dark"
-                            onSaveAppearance("dark", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion, preferredLanguage = language))
+                            onSaveAppearance("dark", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion))
                         },
                         leadingIcon = { Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("Dark") },
@@ -926,7 +915,7 @@ internal fun AppearanceAccessibilityPage(
                         selected = themeMode == "system",
                         onClick = {
                             themeMode = "system"
-                            onSaveAppearance("system", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion, preferredLanguage = language))
+                            onSaveAppearance("system", ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion))
                         },
                         leadingIcon = { Icon(Icons.Rounded.SettingsBrightness, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("System") },
@@ -950,7 +939,7 @@ internal fun AppearanceAccessibilityPage(
                             selected = kotlin.math.abs(textScale - scale) < 0.03f,
                             onClick = {
                                 textScale = scale
-                                onSaveAppearance(themeMode, ext.copy(textScaleMultiplier = scale, reducedMotion = reducedMotion, preferredLanguage = language))
+                                onSaveAppearance(themeMode, ext.copy(textScaleMultiplier = scale, reducedMotion = reducedMotion))
                             },
                             label = { Text(label) },
                         )
@@ -961,23 +950,12 @@ internal fun AppearanceAccessibilityPage(
                     checked = reducedMotion,
                 ) { next ->
                     reducedMotion = next
-                    onSaveAppearance(themeMode, ext.copy(textScaleMultiplier = textScale, reducedMotion = next, preferredLanguage = language))
-                }
-                Text("Language", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExtendedUserPreferences.languageOptions.forEach { lang ->
-                        FilterChip(
-                            selected = language == lang,
-                            onClick = {
-                                language = lang
-                                onSaveAppearance(themeMode, ext.copy(textScaleMultiplier = textScale, reducedMotion = reducedMotion, preferredLanguage = lang))
-                            },
-                            label = { Text(lang) },
-                        )
-                    }
+                    onSaveAppearance(themeMode, ext.copy(textScaleMultiplier = textScale, reducedMotion = next))
                 }
             }
         }
+
+        item { AppLanguagePicker(enabled = !uiState.isMutating) }
     }
 }
 
@@ -1075,17 +1053,40 @@ internal fun HouseholdSettingsPage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppLanguagePicker(enabled: Boolean) {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val selected = AppLanguageSettings.selected(context)
+    SettingsSectionCard(title = stringResource(R.string.settings_language)) {
+        Text(stringResource(R.string.settings_language_help), style = MaterialTheme.typography.bodySmall)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppLanguage.entries.forEach { language ->
+                FilterChip(
+                    selected = language == selected,
+                    onClick = { activity?.let { AppLanguageSettings.set(it, language) } },
+                    enabled = enabled && activity != null,
+                    label = { Text(stringResource(language.label)) },
+                    modifier = Modifier.testTag("settings_language_${language.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SecurityPrivacySettingsPage(
+    account: AccountManagement?,
     uiState: WorkspaceUiState,
     isGuestMode: Boolean,
     authProviderLabel: String,
     isEmailVerified: Boolean,
     isEmailPasswordAccount: Boolean,
-    onSendPasswordReset: (() -> Unit)?,
-    onResendVerification: (() -> Unit)?,
     onBuildExportData: () -> String,
-    onDeleteAccount: (() -> Unit)?,
     onSignOutClick: () -> Unit,
     onBack: () -> Unit,
     onClearMessages: () -> Unit,
@@ -1093,10 +1094,9 @@ internal fun SecurityPrivacySettingsPage(
 ) {
     val context = LocalContext.current
     val extended = FamilyFeastThemeTokens.extended
-    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     SettingsSubPageScaffold(
-        title = AccountSettingsPage.SECURITY.title,
+        title = stringResource(R.string.settings_security_title),
         uiState = uiState,
         onBack = onBack,
         onClearMessages = onClearMessages,
@@ -1117,32 +1117,7 @@ internal fun SecurityPrivacySettingsPage(
                         contentColor = if (isEmailVerified || !isEmailPasswordAccount) extended.onSuccessContainer else extended.onWarningContainer,
                     )
                 }
-                if (isEmailPasswordAccount && !isEmailVerified && onResendVerification != null) {
-                    OutlinedButton(
-                        onClick = onResendVerification,
-                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Resend Verification Email")
-                    }
-                }
-                if (isEmailPasswordAccount && onSendPasswordReset != null) {
-                    OutlinedButton(
-                        onClick = onSendPasswordReset,
-                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Send Password Reset Email")
-                    }
-                } else if (!isGuestMode) {
-                    Text(
-                        text = "Password recovery and two-factor authentication are managed through your $authProviderLabel account.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+
             }
         }
 
@@ -1173,54 +1148,19 @@ internal fun SecurityPrivacySettingsPage(
         }
 
         item {
-            SettingsSectionCard(title = "Account Actions") {
-                OutlinedButton(
-                    onClick = onSignOutClick,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                ) {
-                    Text(if (isGuestMode) "Exit Guest Mode" else "Log Out")
-                }
-                if (!isGuestMode && onDeleteAccount != null) {
-                    OutlinedButton(
-                        onClick = { showDeleteConfirm = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Delete Account")
-                    }
+            if (account != null) {
+                ManageAccountSection(
+                    account = account,
+                    workspaceCount = uiState.families.size,
+                    workspacesLoading = uiState.isBootstrapping || uiState.isMutating,
+                    onSignOutClick = onSignOutClick,
+                )
+            } else {
+                SettingsSectionCard(title = stringResource(R.string.settings_manage_account)) {
+                    AccountSignOutButton(onClick = onSignOutClick, enabled = !uiState.isMutating, guest = isGuestMode)
                 }
             }
         }
-    }
-
-    if (showDeleteConfirm && onDeleteAccount != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Account?") },
-            text = {
-                Text(
-                    "This permanently deletes your authentication account. For security, Firebase may require a recent sign-in before completing deletion.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteAccount()
-                    },
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
-            },
-        )
     }
 }
 

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Family Feast</string>
+    <string name="app_name" translatable="false">Family Feast</string>
     <string name="nav_home">Home</string>
     <string name="nav_members">Members</string>
     <string name="nav_settings">Settings</string>

@@ -170,6 +170,12 @@ fun AiAssistantScreen(
         }
     }
 
+    fun selectVoiceLanguage(tag: String) {
+        if (tag == uiState.selectedVoiceLanguage) return
+        if (uiState.isVoiceListening) voiceController.stopListening()
+        onVoiceLanguageChange(tag)
+    }
+
     fun toggleVoiceInput() {
         if (uiState.isVoiceListening) {
             voiceController.stopListening()
@@ -325,7 +331,7 @@ fun AiAssistantScreen(
                             isVoiceListening = uiState.isVoiceListening,
                             voiceTranscriptDraft = uiState.voiceTranscriptDraft,
                             selectedVoiceLanguage = uiState.selectedVoiceLanguage,
-                            onVoiceLanguageChange = onVoiceLanguageChange,
+                            onVoiceLanguageChange = ::selectVoiceLanguage,
                             onToggleVoiceClick = ::toggleVoiceInput,
                             onVoiceTranscriptChange = onVoiceTranscriptChange,
                             onSendVoiceTranscript = {
@@ -496,7 +502,7 @@ fun AiAssistantScreen(
                             isVoiceListening = uiState.isVoiceListening,
                             voiceTranscriptDraft = uiState.voiceTranscriptDraft,
                             selectedVoiceLanguage = uiState.selectedVoiceLanguage,
-                            onVoiceLanguageChange = onVoiceLanguageChange,
+                            onVoiceLanguageChange = ::selectVoiceLanguage,
                             onToggleVoiceClick = ::toggleVoiceInput,
                             onVoiceTranscriptChange = onVoiceTranscriptChange,
                             onSendVoiceTranscript = {
